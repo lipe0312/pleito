@@ -513,3 +513,10 @@ sequenceDiagram
   Note over P,DB: rejeitar insere em rejeicao_vaga, refazer e adiar só na auditoria
   P-->>Filipe: resultado na própria tela, nada é enviado
 ```
+
+Aprovação vencida (vaga `aprovada` sem aprovação válida) tem duas saídas: aprovar de novo ou
+rejeitar. Refazer e adiar não são oferecidos. Na rejeição o banco precisa levar a vaga de
+`aprovada` a `rejeitada_pelo_filipe`, passando por `aguardando_aprovacao` ou por uma transição nova.
+
+Toda decisão trava a vaga e reconfere dentro da trava o estado, a aprovação válida, a versão e, no
+pedido de nova versão, o limite de `laco.refacoes_max`.

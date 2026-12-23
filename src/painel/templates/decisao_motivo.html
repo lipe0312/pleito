@@ -1,8 +1,10 @@
 <form class="decisao decisao--bloco" hx-post="{{rota}}" hx-target="#decisao" hx-swap="outerHTML" hx-disabled-elt="find button">
   <input type="hidden" name="versao_id" value="{{versao_id}}">
   <label class="campo">{{rotulo_motivo}}
-    <input name="motivo" type="text" required maxlength="{{motivo_max}}" autocomplete="off">
+    <input name="motivo" type="text" required maxlength="{{motivo_max}}" autocomplete="off" value="{{valor}}"{{descrito}}{{foco}}>
   </label>
+  {{confirmacao}}
+  {{erro}}
   <button class="botao {{classe}}" type="submit">{{botao}}</button>
   <p class="efeito">{{efeito}}</p>
 </form>

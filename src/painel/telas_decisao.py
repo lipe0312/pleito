@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+
 from src.config import carregar
 from src.gerador.configuracao import configuracao_gerador
 from src.painel.decisoes import (
@@ -18,6 +21,7 @@ from src.painel.telas import (
     Contexto,
     juntar_meta,
     lista_ou_vazio,
+    momento_local,
     montar_pagina,
     montar_selo,
 )
@@ -25,6 +29,15 @@ from src.painel.telas_curriculos import _slot_do_diff, _violacao, secao
 
 PAGINA = "aprovacoes"
 VAZIO = HtmlSeguro("")
+FOCO = HtmlSeguro(" autofocus")
+FOCO_NO_BLOCO = HtmlSeguro(' tabindex="-1" autofocus')
+
+
+@dataclass(frozen=True, slots=True)
+class Erro:
+    chave: str
+    acao: str
+    motivo: str
 
 
 def _config() -> dict:
@@ -33,6 +46,10 @@ def _config() -> dict:
 
 def _textos() -> dict:
     return carregar("painel")["textos"]["aprovacao"]
+
+
+def quando(momento: datetime) -> str:
+    return momento_local(momento).strftime(carregar("painel")["formato_data"])
 
 
 def rota_da_vaga(vaga_id: int) -> str:
@@ -78,8 +95,20 @@ def _selos_de_estado(estado: str, aprovacao_valida: bool, adiada: bool) -> list[
     return selos
 
 
+def _selos_de_alerta(alertas: tuple[str, ...]) -> list[HtmlSeguro]:
+    conhecidos = carregar("painel")["alertas_da_vaga"]
+    selos = []
+    for codigo in alertas:
+        alerta = conhecidos.get(codigo, {"rotulo": codigo, "classe": CLASSE_NEUTRA})
+        selos.append(montar_selo(alerta["classe"], alerta["rotulo"]))
+    return selos
+
+
 def _item_da_fila(vaga: VagaNaFila) -> HtmlSeguro:
     selos = _selos_de_estado(vaga.estado, vaga.aprovacao_valida, vaga.adiada)
+    if vaga.com_bloqueio:
+        selos.append(montar_selo("erro", _textos()["selo"]["com_bloqueio"]))
+    selos += _selos_de_alerta(vaga.alertas)
     if vaga.agente:
         selos.append(montar_selo(CLASSE_NEUTRA, _origem("agente", vaga.agente)))
     return renderizar(
@@ -133,12 +162,13 @@ def _pdf(aberta: VagaAberta) -> HtmlSeguro:
     textos = _textos()
     if not aberta.pdf_confere:
         return _vazio(textos["pdf_indisponivel"])
-    return renderizar(
+    embutido = renderizar(
         modelo("pdf_embutido.html"),
         origem=rota_do_pdf(aberta.vaga.id, aberta.atual.id),
         titulo=textos["titulo_pdf"].format(numero=aberta.atual.numero),
         abrir=textos["abrir_pdf"],
     )
+    return renderizar(modelo("decisao_pdf.html"), pdf=embutido)
 
 
 def _diff(comparacao: Comparacao | None, base: str, sem_comparacao: str) -> HtmlSeguro:
@@ -187,36 +217,74 @@ def _item_de_versao(versao: Versao) -> HtmlSeguro:
     )
 
 
-def _erro(chave: str) -> str:
-    maximo = carregar("painel")["motivo_max_chars"]
-    return _textos()["erros"][chave].format(max=maximo)
+def _erro(chave: str, expira: str = "") -> str:
+    valores = {
+        "max": carregar("painel")["motivo_max_chars"],
+        "maximo": configuracao_gerador().laco.refacoes_max,
+        "expira": expira,
+    }
+    return _textos()["erros"][chave].format(**valores)
 
 
-def _form_de_aprovar(aberta: VagaAberta) -> HtmlSeguro:
+def _do_formulario(erro: Erro | None, acao: str) -> tuple[HtmlSeguro, HtmlSeguro, HtmlSeguro]:
+    if erro is None or erro.acao != acao:
+        return VAZIO, VAZIO, VAZIO
+    mensagem = renderizar(modelo("decisao_erro_campo.html"), acao=acao, texto=_erro(erro.chave))
+    descrito = renderizar(' aria-describedby="erro-{{acao}}"', acao=acao)
+    return mensagem, descrito, FOCO
+
+
+def _form_de_aprovar(aberta: VagaAberta, erro: Erro | None) -> HtmlSeguro:
     textos = _textos()
     if aberta.impedimento:
         return renderizar(modelo("decisao_erro.html"), texto=_erro(aberta.impedimento))
+    mensagem, descrito, foco = _do_formulario(erro, "aprovar")
     return renderizar(
         modelo("decisao_aprovar.html"),
         rota=rota_da_acao(aberta.vaga.id, "aprovar"),
         versao_id=aberta.atual.id,
         hash_pdf=aberta.atual.hash_pdf.hex(),
         confirmacao=textos["confirmacao"].format(numero=aberta.atual.numero),
+        descrito=descrito,
+        foco=foco,
+        erro=mensagem,
         aprovar=textos["aprovar"],
         efeito=textos["efeito_aprovar"].format(horas=_config()["validade_horas"]),
     )
 
 
 def _form_de_motivo(
-    aberta: VagaAberta, acao: str, maximo: int, classe: str, efeito: str
+    aberta: VagaAberta,
+    acao: str,
+    maximo: int,
+    classe: str,
+    efeito: str,
+    erro: Erro | None,
 ) -> HtmlSeguro:
     textos = _textos()
+    mensagem, descrito, foco = _do_formulario(erro, acao)
+    confirmacao = VAZIO
+    if acao == "rejeitar":
+        na_caixa = erro is not None and erro.chave == "sem_confirmacao_rejeitar"
+        confirmacao = renderizar(
+            modelo("decisao_confirmacao.html"),
+            texto=textos["confirmacao_rejeitar"],
+            descrito=descrito if na_caixa else VAZIO,
+            foco=foco if na_caixa else VAZIO,
+        )
+        if na_caixa:
+            descrito, foco = VAZIO, VAZIO
     return renderizar(
         modelo("decisao_motivo.html"),
         rota=rota_da_acao(aberta.vaga.id, acao),
         versao_id=aberta.atual.id,
         rotulo_motivo=textos[f"motivo_{acao}"],
         motivo_max=maximo,
+        valor=erro.motivo if erro is not None and erro.acao == acao else "",
+        descrito=descrito,
+        foco=foco,
+        confirmacao=confirmacao,
+        erro=mensagem,
         classe=classe,
         botao=textos[acao],
         efeito=efeito,
@@ -227,7 +295,7 @@ def _aviso(texto: str) -> HtmlSeguro:
     return renderizar(modelo("decisao_aviso.html"), texto=texto)
 
 
-def _refazer(aberta: VagaAberta) -> list[HtmlSeguro]:
+def _refazer(aberta: VagaAberta, erro: Erro | None) -> list[HtmlSeguro]:
     textos = _textos()
     maximo = configuracao_gerador().laco.refacoes_max
     pedidos = [
@@ -236,44 +304,66 @@ def _refazer(aberta: VagaAberta) -> list[HtmlSeguro]:
         if pedido.acao == ACAO_REFAZER and pedido.versao_id == aberta.atual.id
     ]
     if not aberta.refacoes_restantes:
-        return [*pedidos, _aviso(textos["sem_refacoes"].format(maximo=maximo))]
+        texto = textos["sem_refacoes"].format(maximo=maximo)
+        if erro is not None and erro.chave == "refacoes_esgotadas":
+            return [*pedidos, renderizar(modelo("decisao_alerta.html"), texto=texto)]
+        return [*pedidos, _aviso(texto)]
     efeito = textos["efeito_refazer"].format(restantes=aberta.refacoes_restantes, maximo=maximo)
     formulario = _form_de_motivo(
-        aberta, "refazer", configuracao_gerador().laco.motivo_max_chars, "", efeito
+        aberta, "refazer", configuracao_gerador().laco.motivo_max_chars, "", efeito, erro
     )
     return [*pedidos, formulario]
 
 
-def bloco_de_decisao(aberta: VagaAberta, erro: str | None = None) -> HtmlSeguro:
+def _adiar(aberta: VagaAberta) -> HtmlSeguro:
     textos = _textos()
-    partes = [renderizar(modelo("decisao_erro.html"), texto=_erro(erro))] if erro else []
-    if not aberta.pode_aprovar:
-        chave = "ja_aprovada" if aberta.vaga.estado == APROVADA else "fora_da_fila"
-        partes.append(_vazio(textos[chave]))
-    elif not aberta.aguarda_decisao:
-        partes += [_aviso(textos["aprovacao_vencida"]), _form_de_aprovar(aberta)]
+    return renderizar(
+        modelo("decisao_adiar.html"),
+        rota=rota_da_acao(aberta.vaga.id, "adiar"),
+        versao_id=aberta.atual.id,
+        adiar=textos["adiar"],
+        efeito=textos["efeito_adiar"],
+    )
+
+
+def _rejeitar(aberta: VagaAberta, erro: Erro | None) -> HtmlSeguro:
+    return _form_de_motivo(
+        aberta,
+        "rejeitar",
+        carregar("painel")["motivo_max_chars"],
+        "botao--perigo",
+        _textos()["efeito_rejeitar"],
+        erro,
+    )
+
+
+def bloco_de_decisao(aberta: VagaAberta, erro: Erro | None = None) -> HtmlSeguro:
+    textos = _textos()
+    if not aberta.pode_aprovar_ou_rejeitar:
+        if aberta.vaga.aprovacao_expira_em and aberta.vaga.estado == APROVADA:
+            expira = quando(aberta.vaga.aprovacao_expira_em)
+            partes = [_vazio(textos["ja_aprovada"].format(expira=expira))]
+        else:
+            partes = [_vazio(textos["fora_da_fila"])]
+    elif aberta.aprovacao_vencida:
+        partes = [
+            _aviso(textos["aprovacao_vencida"]),
+            _form_de_aprovar(aberta, erro),
+            _rejeitar(aberta, erro),
+        ]
     else:
-        partes.append(_form_de_aprovar(aberta))
-        partes += _refazer(aberta)
-        partes.append(
-            renderizar(
-                modelo("decisao_adiar.html"),
-                rota=rota_da_acao(aberta.vaga.id, "adiar"),
-                versao_id=aberta.atual.id,
-                adiar=textos["adiar"],
-                efeito=textos["efeito_adiar"],
-            )
+        partes = [
+            _form_de_aprovar(aberta, erro),
+            *_refazer(aberta, erro),
+            _adiar(aberta),
+            _rejeitar(aberta, erro),
+        ]
+    conteudo = juntar(partes)
+    if erro is not None and 'role="alert"' not in conteudo:
+        conteudo = juntar(
+            [renderizar(modelo("decisao_alerta.html"), texto=_erro(erro.chave)), conteudo]
         )
-        partes.append(
-            _form_de_motivo(
-                aberta,
-                "rejeitar",
-                carregar("painel")["motivo_max_chars"],
-                "botao--perigo",
-                textos["efeito_rejeitar"],
-            )
-        )
-    return renderizar(modelo("decisao_bloco.html"), conteudo=juntar(partes))
+    return renderizar(modelo("decisao_bloco.html"), conteudo=conteudo)
 
 
 def bloco_feito(vaga_id: int, texto: str, aviso: str | None) -> HtmlSeguro:
@@ -281,6 +371,7 @@ def bloco_feito(vaga_id: int, texto: str, aviso: str | None) -> HtmlSeguro:
     adiante = _aviso(textos["avisos"][aviso]) if aviso else VAZIO
     return renderizar(
         modelo("decisao_feita.html"),
+        foco=FOCO_NO_BLOCO,
         texto=texto,
         aviso=adiante,
         rota=_config()["rota"],
@@ -288,30 +379,30 @@ def bloco_feito(vaga_id: int, texto: str, aviso: str | None) -> HtmlSeguro:
     )
 
 
-def bloco_recusado(vaga_id: int, chave: str) -> HtmlSeguro:
+def bloco_recusado(vaga_id: int, chave: str, expira: str = "") -> HtmlSeguro:
+    textos = _textos()
+    para_a_fila = chave in _config()["erros_que_voltam_para_a_fila"]
     return renderizar(
         modelo("decisao_recusada.html"),
-        texto=_erro(chave),
-        rota=rota_da_vaga(vaga_id),
-        link=_textos()["recarregar"],
+        foco=FOCO_NO_BLOCO,
+        texto=_erro(chave, expira),
+        rota=_config()["rota"] if para_a_fila else rota_da_vaga(vaga_id),
+        link=textos["voltar" if para_a_fila else "recarregar"],
     )
 
 
 def pagina_vaga(aberta: VagaAberta, contexto: Contexto) -> HtmlSeguro:
-    configuracao = carregar("painel")
     textos = _textos()
     vaga, atual = aberta.vaga, aberta.atual
-    selos = _selos_de_estado(vaga.estado, vaga.aprovacao_valida, False)
+    adiada = aberta.adiada and aberta.aguarda_decisao
+    selos = _selos_de_estado(vaga.estado, vaga.aprovacao_valida, adiada)
     selos.append(
         montar_selo(CLASSE_NEUTRA, _meta_da_versao(atual.numero, atual.familia, atual.idioma))
     )
     selos.append(montar_selo(CLASSE_NEUTRA, _origem(atual.origem, atual.agente)))
     if aberta.impedimento:
         selos.append(montar_selo("erro", textos["selo"][aberta.impedimento]))
-    alertas = configuracao["alertas_da_vaga"]
-    for codigo in vaga.alertas:
-        alerta = alertas.get(codigo, {"rotulo": codigo, "classe": CLASSE_NEUTRA})
-        selos.append(montar_selo(alerta["classe"], alerta["rotulo"]))
+    selos += _selos_de_alerta(vaga.alertas)
     sem_anterior = textos["sem_anterior"] if aberta.anterior is None else textos["sem_slots"]
     versoes = [_item_de_versao(v) for v in reversed(vaga.versoes)]
     secoes = juntar(

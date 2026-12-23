@@ -152,17 +152,24 @@ mostra o quadro vazio.
 - **Rotas:** `/aprovacoes` (fila), `/aprovacoes/<vaga>` (decisão), `/pdf/aprovacao/<vaga>/<versao>` e
   `POST /aprovacoes/<vaga>/aprovar`, `/rejeitar`, `/refazer` e `/adiar`.
 - **Fila:** vagas `aguardando_aprovacao` e `aprovada` que já têm versão, da maior nota para a menor,
-  com o nome do agente quando a última versão veio dele.
-- **Ordem da tela:** PDF, diff contra a família, diff contra a versão anterior, regras do validador,
+  com o nome do agente quando a última versão veio dele e os selos de alerta (como "Possível golpe")
+  e "Com bloqueio".
+- **Ordem da tela:** PDF (55vh, para o diff aparecer logo abaixo), diff contra a família, diff contra a versão anterior, regras do validador,
   tentativas, versões e, por último, a decisão. O topo tem o atalho "Ir para a decisão".
 - **O que se aprova é o que se viu:** o formulário leva a versão e o hash do PDF. Versão nova ou
   arquivo trocado recusa a decisão e manda recarregar; o formulário devolvido com erro nunca troca
   para uma versão que não foi vista. O PDF só é servido se o hash do arquivo for o da versão.
 - **Aprovar** é o único botão cheio, pede a caixa "Conferi o PDF" e some quando há regra bloqueando,
   validação ausente ou PDF diferente; o servidor recusa o mesmo em POST direto. A validade está em
-  `aprovacao.validade_horas`; vencida, a tela deixa aprovar de novo.
-- **Rejeitar e refazer** exigem motivo. Refazer só registra o pedido, respeita
-  `laco.refacoes_max` e não roda IA na requisição. Adiar só marca a vaga.
-- **Depois de aprovada** a tela não oferece rejeitar, refazer nem adiar.
+  `aprovacao.validade_horas`, e o sucesso e a tela de aprovada dizem até quando vale.
+- **Rejeitar** pede motivo e a caixa de confirmação, conferidas no servidor. **Refazer** pede
+  motivo, só registra o pedido, respeita `laco.refacoes_max` e não roda IA na requisição. Adiar só
+  marca a vaga, que ganha o selo "Adiada" na fila e na página.
+- **Depois de aprovada** a tela não oferece rejeitar, refazer nem adiar. Vencida a aprovação, ela
+  volta a oferecer aprovar de novo e rejeitar.
+- **Foco e erro:** depois de cada ação o foco vai para o resultado (`tabindex="-1"` e `autofocus`
+  no fragmento). No erro de formulário a mensagem fica junto do campo, que recebe o foco com o
+  motivo digitado.
 - **Encaixes** (`FontesDeDecisao`): `depois_de_aprovar`, chamado depois que a aprovação confirma, e
   `pedir_refacao`. Falha em qualquer um vira aviso na tela e não desfaz o que foi gravado.
+- **Barra em 390:** a navegação vira uma grade de três colunas e aceita seis itens em duas linhas.

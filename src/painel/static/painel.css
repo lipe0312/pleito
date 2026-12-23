@@ -492,6 +492,7 @@ main h1,
 }
 
 .confirmacao input {
+  flex: none;
   width: 1.125rem;
   height: 1.125rem;
   margin: 0.125rem 0 0;
@@ -500,6 +501,14 @@ main h1,
 .confirmacao input:focus-visible {
   outline: 2px solid var(--foco);
   outline-offset: 2px;
+}
+
+.decisao-pdf .pdf {
+  height: 55vh;
+}
+
+.decisao--bloco .erro-form {
+  flex-basis: 100%;
 }
 
 .botao:disabled {
@@ -512,8 +521,15 @@ main h1,
     grid-template-columns: minmax(0, 1fr);
   }
 
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex-basis: 100%;
+  }
+
   nav a {
-    padding: 0 0.5rem;
+    justify-content: center;
+    padding: 0 0.25rem;
   }
 
   .item {

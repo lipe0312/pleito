@@ -37,17 +37,25 @@ SELECT v.id, v.titulo, e.nome, f.nome, v.nota, v.estado::text,
            SELECT 1 FROM pleito.auditoria au
            WHERE au.entidade = %s AND au.entidade_id = v.id::text AND au.acao = %s
              AND au.depois ->> 'versao_id' = u.id::text
-       )
+       ),
+       u.validacao, p.depois -> 'resultado'
 FROM pleito.vaga v
 JOIN pleito.fonte f ON f.id = v.fonte_id
 LEFT JOIN pleito.empresa e ON e.id = v.empresa_id
 JOIN LATERAL (
-    SELECT vc.id, vc.numero, vc.familia, vc.idioma, vc.agente
+    SELECT vc.id, vc.numero, vc.familia, vc.idioma, vc.agente, vc.validacao
     FROM pleito.versao_curriculo vc
     WHERE vc.vaga_id = v.id
     ORDER BY vc.numero DESC
     LIMIT 1
 ) u ON true
+LEFT JOIN LATERAL (
+    SELECT au.depois
+    FROM pleito.auditoria au
+    WHERE au.entidade = %s AND au.acao = %s AND au.entidade_id = v.id::text
+    ORDER BY au.id DESC
+    LIMIT 1
+) p ON true
 WHERE v.estado::text = ANY(%s)
 ORDER BY v.nota DESC NULLS LAST, v.id DESC
 LIMIT %s
@@ -86,10 +94,15 @@ WHERE au.entidade = %s AND au.entidade_id = %s AND au.acao = %s
 LIMIT 1
 """
 SQL_APROVACAO_VALIDA = """
-SELECT 1 FROM pleito.aprovacao a
+SELECT a.expira_em FROM pleito.aprovacao a
 WHERE a.vaga_id = %s AND a.versao_id = %s AND a.invalidada_em IS NULL
   AND (a.consumida_em IS NOT NULL OR a.expira_em > now())
+ORDER BY a.expira_em DESC
 LIMIT 1
+"""
+SQL_CONTAR_PEDIDOS = """
+SELECT count(*) FROM pleito.auditoria au
+WHERE au.entidade = %s AND au.entidade_id = %s AND au.acao = %s
 """
 SQL_TRAVAR_DECISAO = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
 SQL_SITUACAO = """
@@ -134,6 +147,21 @@ def _resultado(resultado: object) -> tuple[str | None, tuple[str, ...]]:
     )
 
 
+def _na_fila(linha: tuple) -> VagaNaFila:
+    *campos, validacao, resultado = linha
+    ident, titulo, empresa, fonte, nota, *resto = campos
+    return VagaNaFila(
+        ident,
+        titulo,
+        empresa,
+        fonte,
+        _nota(nota),
+        *resto,
+        alertas=_resultado(resultado)[1],
+        validacao=validacao if isinstance(validacao, dict) else {},
+    )
+
+
 def _versao(linha: tuple) -> Versao:
     ident, numero, familia, idioma, origem, agente, hash_pdf, validacao = linha
     return Versao(
@@ -160,6 +188,8 @@ class RepositorioBancoDecisoes:
         parametros = (
             ENTIDADE,
             ACAO_ADIAR,
+            ENTIDADE,
+            ACAO_PONTUACAO,
             list(configuracao["estados_na_fila"]),
             configuracao["limite"],
         )
@@ -168,9 +198,7 @@ class RepositorioBancoDecisoes:
             with conexao.cursor() as cursor:
                 cursor.execute(SQL_FILA, parametros)
                 linhas = cursor.fetchall()
-        return [
-            VagaNaFila(*linha[:4], _nota(linha[4]), *linha[5:]) for linha in linhas
-        ]
+        return [_na_fila(linha) for linha in linhas]
 
     def vaga(self, vaga_id: int) -> VagaEmDecisao | None:
         acoes = [ACAO_APROVAR, ACAO_REJEITAR, ACAO_REFAZER, ACAO_ADIAR]
@@ -185,10 +213,9 @@ class RepositorioBancoDecisoes:
                 versoes = tuple(_versao(bruta) for bruta in cursor.fetchall())
                 cursor.execute(SQL_PEDIDOS, (ENTIDADE, str(vaga_id), acoes))
                 pedidos = tuple(_pedido(*bruto) for bruto in cursor.fetchall())
-                aprovacao_valida = False
+                expira_em = None
                 if versoes:
-                    cursor.execute(SQL_APROVACAO_VALIDA, (vaga_id, versoes[-1].id))
-                    aprovacao_valida = cursor.fetchone() is not None
+                    expira_em = self._validade(cursor, vaga_id, versoes[-1].id)
         ident, titulo, empresa, fonte, url, nota, estado, resultado = linha
         justificativa, alertas = _resultado(resultado)
         return VagaEmDecisao(
@@ -202,7 +229,7 @@ class RepositorioBancoDecisoes:
             justificativa=justificativa,
             alertas=alertas,
             versoes=versoes,
-            aprovacao_valida=aprovacao_valida,
+            aprovacao_expira_em=expira_em,
             pedidos=tuple(p for p in pedidos if p is not None),
         )
 
@@ -224,7 +251,7 @@ class RepositorioBancoDecisoes:
 
     def rejeitar(self, vaga_id: int, versao_id: int, motivo: str, registro: dict) -> None:
         def escrever(cursor) -> None:
-            self._exigir_situacao(cursor, vaga_id, versao_id, (AGUARDANDO,))
+            self._exigir_situacao(cursor, vaga_id, versao_id, (AGUARDANDO, APROVADA))
             self._exigir_sem_aprovacao(cursor, vaga_id, versao_id)
             cursor.execute(SQL_REJEITAR, (vaga_id, versao_id, motivo))
             self._exigir_estado_novo(cursor, vaga_id, REJEITADA)
@@ -232,8 +259,12 @@ class RepositorioBancoDecisoes:
 
         self._decidir(vaga_id, escrever)
 
-    def registrar(self, vaga_id: int, acao: str, registro: dict) -> bool:
+    def registrar(
+        self, vaga_id: int, acao: str, registro: dict, maximo: int | None = None
+    ) -> bool:
         def escrever(cursor) -> bool:
+            self._exigir_sem_aprovacao(cursor, vaga_id, registro["versao_id"])
+            self._exigir_situacao(cursor, vaga_id, registro["versao_id"], (AGUARDANDO,))
             repetido = (
                 ENTIDADE,
                 str(vaga_id),
@@ -244,6 +275,11 @@ class RepositorioBancoDecisoes:
             cursor.execute(SQL_PEDIDO_REPETIDO, repetido)
             if cursor.fetchone() is not None:
                 return False
+            if maximo is not None:
+                cursor.execute(SQL_CONTAR_PEDIDOS, (ENTIDADE, str(vaga_id), acao))
+                contagem = cursor.fetchone()
+                if contagem is not None and contagem[0] >= maximo:
+                    raise DecisaoDeVagaRecusada("refacoes_esgotadas")
             self._auditar(cursor, vaga_id, acao, registro)
             return True
 
@@ -256,6 +292,8 @@ class RepositorioBancoDecisoes:
                 return escrever(cursor)
         except (psycopg.errors.CheckViolation, psycopg.errors.UniqueViolation) as erro:
             raise DecisaoDeVagaRecusada("estado_mudou") from erro
+        except (psycopg.errors.UndefinedTable, psycopg.errors.InsufficientPrivilege) as erro:
+            raise DecisaoDeVagaRecusada("banco_sem_migracao") from erro
 
     def _exigir_situacao(
         self, cursor, vaga_id: int, versao_id: int, estados: tuple[str, ...]
@@ -268,9 +306,13 @@ class RepositorioBancoDecisoes:
             raise DecisaoDeVagaRecusada("fora_da_fila")
         return situacao
 
-    def _exigir_sem_aprovacao(self, cursor, vaga_id: int, versao_id: int) -> None:
+    def _validade(self, cursor, vaga_id: int, versao_id: int) -> datetime | None:
         cursor.execute(SQL_APROVACAO_VALIDA, (vaga_id, versao_id))
-        if cursor.fetchone() is not None:
+        achada = cursor.fetchone()
+        return None if achada is None else achada[0]
+
+    def _exigir_sem_aprovacao(self, cursor, vaga_id: int, versao_id: int) -> None:
+        if self._validade(cursor, vaga_id, versao_id) is not None:
             raise DecisaoDeVagaRecusada("ja_aprovada")
 
     def _exigir_estado_novo(self, cursor, vaga_id: int, esperado: str) -> None:

@@ -108,7 +108,7 @@ class DecisoesFicticias:
             justificativa=bruta.get("justificativa"),
             alertas=tuple(bruta.get("alertas", [])),
             versoes=tuple(versoes),
-            aprovacao_valida=False,
+            aprovacao_expira_em=None,
             pedidos=(),
         )
 
@@ -128,6 +128,8 @@ class DecisoesFicticias:
                 agente=vaga.versoes[-1].agente,
                 aprovacao_valida=vaga.aprovacao_valida,
                 adiada=Pedido(ACAO_ADIAR, vaga.versoes[-1].id, "") in vaga.pedidos,
+                alertas=vaga.alertas,
+                validacao=vaga.versoes[-1].validacao,
             )
             for vaga in self._vagas.values()
             if vaga.estado in estados
@@ -161,24 +163,36 @@ class DecisoesFicticias:
                 "expira_em": expira_em,
             }
         )
-        self._vagas[vaga_id] = replace(vaga, estado=APROVADA, aprovacao_valida=True)
-        self.registrar(vaga_id, ACAO_APROVAR, registro)
+        self._vagas[vaga_id] = replace(vaga, estado=APROVADA, aprovacao_expira_em=expira_em)
+        self._gravar(vaga_id, ACAO_APROVAR, registro)
         return len(self.aprovacoes)
 
     def rejeitar(self, vaga_id: int, versao_id: int, motivo: str, registro: dict) -> None:
-        vaga = self._exigir(vaga_id, versao_id, (AGUARDANDO,))
+        vaga = self._exigir(vaga_id, versao_id, (AGUARDANDO, APROVADA))
         self.rejeicoes.append({"vaga_id": vaga_id, "versao_id": versao_id, "motivo": motivo})
         self._vagas[vaga_id] = replace(vaga, estado=REJEITADA)
-        self.registrar(vaga_id, ACAO_REJEITAR, registro)
+        self._gravar(vaga_id, ACAO_REJEITAR, registro)
 
-    def registrar(self, vaga_id: int, acao: str, registro: dict) -> bool:
+    def registrar(
+        self, vaga_id: int, acao: str, registro: dict, maximo: int | None = None
+    ) -> bool:
         vaga = self._vagas[vaga_id]
+        if vaga.aprovacao_valida:
+            raise DecisaoDeVagaRecusada("ja_aprovada")
+        self._exigir(vaga_id, registro["versao_id"], (AGUARDANDO,))
         pedido = Pedido(acao, registro["versao_id"], str(registro.get("motivo", "")))
         if pedido in vaga.pedidos:
             return False
+        if maximo is not None and sum(p.acao == acao for p in vaga.pedidos) >= maximo:
+            raise DecisaoDeVagaRecusada("refacoes_esgotadas")
+        self._gravar(vaga_id, acao, registro)
+        return True
+
+    def _gravar(self, vaga_id: int, acao: str, registro: dict) -> None:
+        vaga = self._vagas[vaga_id]
+        pedido = Pedido(acao, registro["versao_id"], str(registro.get("motivo", "")))
         self.auditoria.append({"vaga_id": vaga_id, "acao": acao, "depois": registro})
         self._vagas[vaga_id] = replace(vaga, pedidos=(*vaga.pedidos, pedido))
-        return True
 
     def ler(self, vaga_id: int, atual: Versao, anterior: Versao | None) -> Material:
         bruta = self._brutas[vaga_id]
@@ -200,6 +214,9 @@ class DecisoesFicticias:
             tentativas=tentativas,
         )
 
+    def violacoes_da_vaga(self, vaga_id: int) -> tuple[Violacao, ...] | None:
+        return _violacoes(self._brutas[vaga_id].get("violacoes", []))
+
     def refacoes(self, vaga_id: int) -> int:
         return int(self._brutas[vaga_id].get("refacoes", 0))
 
@@ -219,5 +236,5 @@ class DecisoesFicticias:
         nova = replace(ultima, id=ultima.id + 1, numero=ultima.numero + 1, hash_pdf=_sha(pdf))
         self._pdfs[vaga_id] = pdf
         self._vagas[vaga_id] = replace(
-            vaga, versoes=(*vaga.versoes, nova), estado=AGUARDANDO, aprovacao_valida=False
+            vaga, versoes=(*vaga.versoes, nova), estado=AGUARDANDO, aprovacao_expira_em=None
         )

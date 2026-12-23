@@ -104,7 +104,11 @@ class Bancada:
         return self.enviar("aprovar", self.campos_de_aprovacao(**mudancas))
 
     def com_motivo(self, acao: str, motivo: str, **mudancas):
-        campos = {"versao_id": str(self.versao_atual()), "motivo": motivo} | mudancas
+        campos = {
+            "versao_id": str(self.versao_atual()),
+            "motivo": motivo,
+            "confirmo": "sim",
+        } | mudancas
         return self.enviar(acao, campos)
 
     def estado(self, vaga: int = VAGA) -> str:

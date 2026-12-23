@@ -11,8 +11,14 @@ from starlette.concurrency import run_in_threadpool
 from src.config import carregar
 from src.db.conexao import ConfiguracaoBancoInvalida
 from src.painel import decisoes, telas_decisao
-from src.painel.decisoes import DecisaoDeVagaRecusada, FontesDeDecisao, abrir_vaga
-from src.painel.telas import Contexto, momento_local, pagina_erro
+from src.painel.decisoes import (
+    DecisaoDeVagaRecusada,
+    FontesDeDecisao,
+    abrir_vaga,
+    fila_de_decisao,
+    motivo_limpo,
+)
+from src.painel.telas import Contexto, pagina_erro
 
 FALHAS_DE_BANCO = (psycopg.Error, ConfiguracaoBancoInvalida)
 FALHAS_DE_ARQUIVO = (OSError, ValueError, KeyError, TypeError, yaml.YAMLError)
@@ -42,48 +48,58 @@ def registrar_rotas_de_decisao(
         except FALHAS_DE_ARQUIVO:
             return HTMLResponse(pagina_erro(atual, "erro_dados"), status_code=503)
 
-    def recusar(vaga_id: int, chave: str, versao_vista: str) -> HTMLResponse:
+    def recusar(vaga_id: int, chave: str, acao: str, campos: dict[str, str]) -> HTMLResponse:
+        expira = ""
         if chave in configuracao["aprovacao"]["erros_que_mantem_o_formulario"]:
             aberta = abrir_vaga(fontes, vaga_id)
-            if aberta is not None and str(aberta.atual.id) == versao_vista:
-                corpo = telas_decisao.bloco_de_decisao(aberta, chave)
+            if aberta is not None and str(aberta.atual.id) == campos.get("versao_id"):
+                erro = telas_decisao.Erro(chave, acao, motivo_limpo(campos.get("motivo", "")))
+                corpo = telas_decisao.bloco_de_decisao(aberta, erro)
                 return HTMLResponse(corpo, status_code=status[chave])
             chave = "versao_mudou"
-        corpo = telas_decisao.bloco_recusado(vaga_id, chave)
+        elif chave == "ja_aprovada":
+            aberta = abrir_vaga(fontes, vaga_id)
+            if aberta is not None and aberta.vaga.aprovacao_expira_em:
+                expira = telas_decisao.quando(aberta.vaga.aprovacao_expira_em)
+            else:
+                chave = "estado_mudou"
+        corpo = telas_decisao.bloco_recusado(vaga_id, chave, expira)
         return HTMLResponse(corpo, status_code=status[chave])
 
     def executar(vaga_id: int, acao: str, campos: dict[str, str]) -> tuple[str, str | None]:
         agora = contexto().agora
-        quando = momento_local(agora).strftime(configuracao["formato_data"])
+        quando = telas_decisao.quando(agora)
         por = configuracao["aprovador"]
         versao = campos.get("versao_id", "")
         motivo = campos.get("motivo", "")
+        confirmado = campos.get("confirmo") == "sim"
         feito = textos["feito"][acao]
-        aviso = None
+        aviso, expira = None, ""
         if acao == "aprovar":
-            _, aviso = decisoes.aprovar_vaga(
+            feita, aviso = decisoes.aprovar_vaga(
                 fontes,
                 vaga_id,
                 versao,
                 campos.get("hash_pdf", ""),
-                campos.get("confirmo") == "sim",
+                confirmado,
                 por,
                 agora,
             )
+            expira = telas_decisao.quando(feita.expira_em)
         elif acao == "rejeitar":
-            motivo = decisoes.rejeitar_vaga(fontes, vaga_id, versao, motivo, por)
+            motivo = decisoes.rejeitar_vaga(fontes, vaga_id, versao, motivo, confirmado, por)
         elif acao == "refazer":
             motivo, aviso = decisoes.refazer_vaga(fontes, vaga_id, versao, motivo, por)
         else:
             decisoes.adiar_vaga(fontes, vaga_id, versao, por)
-        return feito.format(por=por, quando=quando, motivo=motivo), aviso
+        return feito.format(por=por, quando=quando, motivo=motivo, expira=expira), aviso
 
     def decidir(vaga_id: int, acao: str, campos: dict[str, str]) -> HTMLResponse:
         try:
             try:
                 texto, aviso = executar(vaga_id, acao, campos)
             except DecisaoDeVagaRecusada as erro:
-                return recusar(vaga_id, erro.chave, campos.get("versao_id", ""))
+                return recusar(vaga_id, erro.chave, acao, campos)
         except FALHAS_DE_BANCO:
             corpo = telas_decisao.bloco_recusado(vaga_id, "falha_banco")
             return HTMLResponse(corpo, status_code=status["falha_banco"])
@@ -95,7 +111,7 @@ def registrar_rotas_de_decisao(
     @aplicacao.get(rota, response_class=HTMLResponse)
     def fila_de_aprovacao() -> HTMLResponse:
         return pagina(
-            lambda atual: telas_decisao.pagina_fila(fontes.repositorio.listar(), atual)
+            lambda atual: telas_decisao.pagina_fila(fila_de_decisao(fontes), atual)
         )
 
     @aplicacao.get(rota + "/{vaga_id:int}", response_class=HTMLResponse)

@@ -7,6 +7,7 @@ from src.painel.curriculos import (
     TIPO_VAGA,
     RepositorioArquivosCurriculos,
     VersaoPublicada,
+    Violacao,
     diferenca_de_slots,
 )
 from src.painel.decisoes import Comparacao, Material, ResumoDeTentativa, Versao
@@ -17,6 +18,10 @@ SEM_MATERIAL = Material(None, None, None, None, ())
 class MaterialEmArquivos(RepositorioArquivosCurriculos):
     def pdf_da_vaga(self, vaga_id: int) -> bytes | None:
         return self.pdf(TIPO_VAGA, str(vaga_id))
+
+    def violacoes_da_vaga(self, vaga_id: int) -> tuple[Violacao, ...] | None:
+        pasta = self._pasta_da_vaga(vaga_id)
+        return None if pasta is None else self._violacoes(pasta)
 
     def refacoes(self, vaga_id: int) -> int:
         pasta = self._pasta_da_vaga(vaga_id)

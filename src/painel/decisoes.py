@@ -4,7 +4,7 @@ import hashlib
 import logging
 import unicodedata
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -61,8 +61,12 @@ class VagaEmDecisao:
     justificativa: str | None
     alertas: tuple[str, ...]
     versoes: tuple[Versao, ...]
-    aprovacao_valida: bool
+    aprovacao_expira_em: datetime | None
     pedidos: tuple[Pedido, ...]
+
+    @property
+    def aprovacao_valida(self) -> bool:
+        return self.aprovacao_expira_em is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +83,9 @@ class VagaNaFila:
     agente: str | None
     aprovacao_valida: bool
     adiada: bool
+    alertas: tuple[str, ...]
+    validacao: Mapping[str, object]
+    com_bloqueio: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +117,7 @@ class AprovacaoFeita:
     versao_id: int
     aprovacao_id: int
     hash_pdf: str
+    expira_em: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +140,9 @@ class RepositorioDecisoes(Protocol):
 
     def rejeitar(self, vaga_id: int, versao_id: int, motivo: str, registro: dict) -> None: ...
 
-    def registrar(self, vaga_id: int, acao: str, registro: dict) -> bool: ...
+    def registrar(
+        self, vaga_id: int, acao: str, registro: dict, maximo: int | None = None
+    ) -> bool: ...
 
 
 class MaterialDaVaga(Protocol):
@@ -141,6 +151,8 @@ class MaterialDaVaga(Protocol):
     def refacoes(self, vaga_id: int) -> int: ...
 
     def pdf_da_vaga(self, vaga_id: int) -> bytes | None: ...
+
+    def violacoes_da_vaga(self, vaga_id: int) -> tuple[Violacao, ...] | None: ...
 
 
 def nao_fazer_nada(feita: AprovacaoFeita) -> None:
@@ -181,9 +193,18 @@ class VagaAberta:
         return self.vaga.estado == AGUARDANDO and not self.vaga.aprovacao_valida
 
     @property
-    def pode_aprovar(self) -> bool:
-        vencida = self.vaga.estado == APROVADA and not self.vaga.aprovacao_valida
-        return self.aguarda_decisao or vencida
+    def aprovacao_vencida(self) -> bool:
+        return self.vaga.estado == APROVADA and not self.vaga.aprovacao_valida
+
+    @property
+    def pode_aprovar_ou_rejeitar(self) -> bool:
+        return self.aguarda_decisao or self.aprovacao_vencida
+
+    @property
+    def adiada(self) -> bool:
+        return any(
+            p.acao == ACAO_ADIAR and p.versao_id == self.atual.id for p in self.vaga.pedidos
+        )
 
 
 def pdf_e_da_versao(conteudo: bytes, versao: Versao) -> bool:
@@ -197,11 +218,29 @@ def motivo_limpo(texto: str) -> str:
     return " ".join(visivel.split())
 
 
-def impedimento_de_aprovacao(versao: Versao, material: Material) -> str | None:
+def tem_bloqueio(
+    validacao: Mapping[str, object], violacoes: tuple[Violacao, ...] | None
+) -> bool:
     negam = set(carregar("painel")["curriculos"]["niveis_que_negam_selo"])
-    bloqueia_no_arquivo = any(v.nivel in negam for v in material.violacoes or ())
+    no_arquivo = any(v.nivel in negam for v in violacoes or ())
+    return validacao.get("aprovado") is False or bool(validacao.get("bloqueios")) or no_arquivo
+
+
+def fila_de_decisao(fontes: FontesDeDecisao) -> list[VagaNaFila]:
+    def marcar(vaga: VagaNaFila) -> VagaNaFila:
+        try:
+            violacoes = fontes.material.violacoes_da_vaga(vaga.id)
+        except (OSError, ValueError, KeyError, TypeError):
+            LOG.warning("nao consegui ler a validacao da vaga %s", vaga.id)
+            violacoes = None
+        return replace(vaga, com_bloqueio=tem_bloqueio(vaga.validacao, violacoes))
+
+    return [marcar(vaga) for vaga in fontes.repositorio.listar()]
+
+
+def impedimento_de_aprovacao(versao: Versao, material: Material) -> str | None:
     validacao = versao.validacao
-    if validacao.get("aprovado") is False or validacao.get("bloqueios") or bloqueia_no_arquivo:
+    if tem_bloqueio(validacao, material.violacoes):
         return "com_bloqueio"
     if material.pdf_sha256 != versao.hash_pdf.hex():
         return "pdf_diferente"
@@ -237,10 +276,10 @@ def _abrir_na_versao(fontes: FontesDeDecisao, vaga_id: int, versao_vista: str) -
     return aberta
 
 
-def _exigir_aguardando(aberta: VagaAberta) -> None:
+def _exigir(permitido: bool, aberta: VagaAberta) -> None:
     if aberta.vaga.aprovacao_valida and aberta.vaga.estado == APROVADA:
         raise DecisaoDeVagaRecusada("ja_aprovada")
-    if not aberta.aguarda_decisao:
+    if not permitido:
         raise DecisaoDeVagaRecusada("fora_da_fila")
 
 
@@ -270,17 +309,16 @@ def aprovar_vaga(
     atual = aberta.atual
     if hash_visto != atual.hash_pdf.hex():
         raise DecisaoDeVagaRecusada("versao_mudou")
-    if not aberta.pode_aprovar:
-        _exigir_aguardando(aberta)
+    _exigir(aberta.pode_aprovar_ou_rejeitar, aberta)
     if aberta.impedimento:
         raise DecisaoDeVagaRecusada(aberta.impedimento)
     if not confirmado:
         raise DecisaoDeVagaRecusada("sem_confirmacao")
-    validade = timedelta(hours=carregar("painel")["aprovacao"]["validade_horas"])
+    expira_em = agora + timedelta(hours=carregar("painel")["aprovacao"]["validade_horas"])
     aprovacao_id = fontes.repositorio.aprovar(
-        vaga_id, atual.id, atual.hash_pdf, agora + validade, _registro(atual, por)
+        vaga_id, atual.id, atual.hash_pdf, expira_em, _registro(atual, por)
     )
-    feita = AprovacaoFeita(vaga_id, atual.id, aprovacao_id, atual.hash_pdf.hex())
+    feita = AprovacaoFeita(vaga_id, atual.id, aprovacao_id, atual.hash_pdf.hex(), expira_em)
     try:
         fontes.depois_de_aprovar(feita)
     except Exception:
@@ -290,11 +328,18 @@ def aprovar_vaga(
 
 
 def rejeitar_vaga(
-    fontes: FontesDeDecisao, vaga_id: int, versao_vista: str, texto: str, por: str
+    fontes: FontesDeDecisao,
+    vaga_id: int,
+    versao_vista: str,
+    texto: str,
+    confirmado: bool,
+    por: str,
 ) -> str:
     aberta = _abrir_na_versao(fontes, vaga_id, versao_vista)
-    _exigir_aguardando(aberta)
+    _exigir(aberta.pode_aprovar_ou_rejeitar, aberta)
     motivo = _exigir_motivo(texto, carregar("painel")["motivo_max_chars"])
+    if not confirmado:
+        raise DecisaoDeVagaRecusada("sem_confirmacao_rejeitar")
     registro = _registro(aberta.atual, por, motivo=motivo)
     fontes.repositorio.rejeitar(vaga_id, aberta.atual.id, motivo, registro)
     return motivo
@@ -304,7 +349,7 @@ def refazer_vaga(
     fontes: FontesDeDecisao, vaga_id: int, versao_vista: str, texto: str, por: str
 ) -> tuple[str, str | None]:
     aberta = _abrir_na_versao(fontes, vaga_id, versao_vista)
-    _exigir_aguardando(aberta)
+    _exigir(aberta.aguarda_decisao, aberta)
     motivo = _exigir_motivo(texto, configuracao_gerador().laco.motivo_max_chars)
     atual = aberta.atual
     if Pedido(ACAO_REFAZER, atual.id, motivo) in aberta.vaga.pedidos:
@@ -312,7 +357,8 @@ def refazer_vaga(
     if not aberta.refacoes_restantes:
         raise DecisaoDeVagaRecusada("refacoes_esgotadas")
     registro = _registro(atual, por, motivo=motivo)
-    if not fontes.repositorio.registrar(vaga_id, ACAO_REFAZER, registro):
+    maximo = configuracao_gerador().laco.refacoes_max
+    if not fontes.repositorio.registrar(vaga_id, ACAO_REFAZER, registro, maximo=maximo):
         raise DecisaoDeVagaRecusada("refacao_ja_pedida")
     try:
         fontes.pedir_refacao(
@@ -326,5 +372,5 @@ def refazer_vaga(
 
 def adiar_vaga(fontes: FontesDeDecisao, vaga_id: int, versao_vista: str, por: str) -> None:
     aberta = _abrir_na_versao(fontes, vaga_id, versao_vista)
-    _exigir_aguardando(aberta)
+    _exigir(aberta.aguarda_decisao, aberta)
     fontes.repositorio.registrar(vaga_id, ACAO_ADIAR, _registro(aberta.atual, por))

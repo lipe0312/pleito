@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from apoio_painel_telas import AGORA
 
+from src.config import carregar
 from src.painel import decisoes_banco
 from src.painel.decisoes import DecisaoDeVagaRecusada
 from src.painel.decisoes_banco import RepositorioBancoDecisoes
@@ -151,7 +152,7 @@ def test_segundo_clique_ve_a_aprovacao_do_primeiro_dentro_da_trava(monkeypatch, 
     conexao = ConexaoComLinhas(
         {
             "SQL_SITUACAO": [("aguardando_aprovacao", VERSAO, HASH)],
-            "SQL_APROVACAO_VALIDA": [(1,)],
+            "SQL_APROVACAO_VALIDA": [(AGORA,)],
         }
     )
     ligar(monkeypatch, conexao)
@@ -204,7 +205,7 @@ def test_rejeitar_e_desfeito_se_a_vaga_nao_mudar_de_estado(monkeypatch):
 
 
 def test_pedido_de_refazer_so_vai_para_a_auditoria(monkeypatch):
-    conexao = Conexao()
+    conexao = ConexaoComLinhas({"SQL_SITUACAO": [("aguardando_aprovacao", VERSAO, HASH)]})
     ligar(monkeypatch, conexao)
 
     RepositorioBancoDecisoes().registrar(
@@ -215,7 +216,12 @@ def test_pedido_de_refazer_so_vai_para_a_auditoria(monkeypatch):
 
 
 def test_pedido_ja_gravado_nao_e_gravado_de_novo_dentro_da_trava(monkeypatch):
-    conexao = ConexaoComLinhas({"SQL_PEDIDO_REPETIDO": [(1,)]})
+    conexao = ConexaoComLinhas(
+        {
+            "SQL_SITUACAO": [("aguardando_aprovacao", VERSAO, HASH)],
+            "SQL_PEDIDO_REPETIDO": [(1,)],
+        }
+    )
     ligar(monkeypatch, conexao)
 
     gravou = RepositorioBancoDecisoes().registrar(
@@ -292,7 +298,9 @@ def test_linhas_do_banco_viram_fila_e_vaga_com_nota_agente_e_pedidos(monkeypatch
         {
             "SQL_FILA": [
                 (7, "Vaga", "Empresa", "Ashby", 86, "aguardando_aprovacao", 2,
-                 "backend_arquitetura", "pt", "agente-ficticio", False, True)
+                 "backend_arquitetura", "pt", "agente-ficticio", False, True,
+                 {"aprovado": False, "bloqueios": ["V10"]},
+                 {"alertas": ["possivel_golpe"]})
             ],
             "SQL_VAGA": [
                 (7, "Vaga", None, "Ashby", "https://exemplo.invalid", 86, "aguardando_aprovacao",
@@ -307,7 +315,7 @@ def test_linhas_do_banco_viram_fila_e_vaga_com_nota_agente_e_pedidos(monkeypatch
                 ("pedir_refacao", {"versao_id": VERSAO, "motivo": "encurtar"}),
                 ("adiar_vaga", None),
             ],
-            "SQL_APROVACAO_VALIDA": [(1,)],
+            "SQL_APROVACAO_VALIDA": [(AGORA,)],
         }
     )
     ligar(monkeypatch, conexao)
@@ -324,3 +332,70 @@ def test_linhas_do_banco_viram_fila_e_vaga_com_nota_agente_e_pedidos(monkeypatch
         ("pedir_refacao", "encurtar"),
     ]
     assert vaga.aprovacao_valida
+    assert vaga.aprovacao_expira_em == AGORA
+    assert na_fila.alertas == ("possivel_golpe",)
+    assert na_fila.validacao["bloqueios"] == ["V10"]
+
+
+PEDIDO = {"versao_id": VERSAO, "motivo": "m"}
+ABERTA = [("aguardando_aprovacao", VERSAO, HASH)]
+
+
+@pytest.mark.parametrize(
+    "linhas, chave",
+    [
+        ({"SQL_SITUACAO": [("aguardando_aprovacao", VERSAO + 1, HASH)]}, "versao_mudou"),
+        ({"SQL_SITUACAO": [("rejeitada_pelo_filipe", VERSAO, HASH)]}, "fora_da_fila"),
+        ({"SQL_SITUACAO": [("aprovada", VERSAO, HASH)]}, "fora_da_fila"),
+        ({"SQL_SITUACAO": ABERTA, "SQL_APROVACAO_VALIDA": [(AGORA,)]}, "ja_aprovada"),
+        ({"SQL_SITUACAO": ABERTA, "SQL_CONTAR_PEDIDOS": [(3,)]}, "refacoes_esgotadas"),
+    ],
+)
+def test_pedido_reconfere_tudo_dentro_da_trava(monkeypatch, linhas, chave):
+    conexao = ConexaoComLinhas(linhas)
+    ligar(monkeypatch, conexao)
+
+    with pytest.raises(DecisaoDeVagaRecusada) as recusa:
+        RepositorioBancoDecisoes().registrar(VAGA, "pedir_refacao", PEDIDO, maximo=3)
+
+    assert recusa.value.chave == chave
+    assert escritas(conexao) == []
+    assert conexao.comandos[0][0].startswith("SELECT pg_advisory_xact_lock")
+
+
+def test_pedido_abaixo_do_limite_e_gravado(monkeypatch):
+    conexao = ConexaoComLinhas({"SQL_SITUACAO": ABERTA, "SQL_CONTAR_PEDIDOS": [(2,)]})
+    ligar(monkeypatch, conexao)
+
+    assert RepositorioBancoDecisoes().registrar(VAGA, "pedir_refacao", PEDIDO, maximo=3)
+    assert escritas(conexao) == ["INSERT INTO pleito.auditoria"]
+
+
+@pytest.mark.parametrize(
+    "erro", [psycopg.errors.UndefinedTable, psycopg.errors.InsufficientPrivilege]
+)
+def test_rejeicao_sem_migration_manda_rodar_make_migrar(monkeypatch, erro):
+    conexao = Conexao(
+        antes_e_depois("rejeitada_pelo_filipe"),
+        erros={"INSERT INTO pleito.rejeicao_vaga": erro("x")},
+    )
+    ligar(monkeypatch, conexao)
+
+    with pytest.raises(DecisaoDeVagaRecusada) as recusa:
+        rejeitar(RepositorioBancoDecisoes())
+
+    assert recusa.value.chave == "banco_sem_migracao"
+    assert conexao.fim == "rollback"
+    mensagem = carregar("painel")["textos"]["aprovacao"]["erros"]["banco_sem_migracao"]
+    assert "make migrar" in mensagem and "banco-status" not in mensagem
+    assert carregar("painel")["aprovacao"]["status"]["banco_sem_migracao"] == 409
+
+
+def test_vaga_aprovada_com_aprovacao_vencida_pode_ser_rejeitada_no_banco(monkeypatch):
+    conexao = Conexao(antes_e_depois("rejeitada_pelo_filipe", antes="aprovada"))
+    ligar(monkeypatch, conexao)
+
+    rejeitar(RepositorioBancoDecisoes())
+
+    assert escritas(conexao)[0] == "INSERT INTO pleito.rejeicao_vaga"
+    assert conexao.fim == "commit"

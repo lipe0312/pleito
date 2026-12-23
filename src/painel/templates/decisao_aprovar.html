@@ -1,7 +1,8 @@
 <form class="decisao decisao--bloco" hx-post="{{rota}}" hx-target="#decisao" hx-swap="outerHTML" hx-disabled-elt="find button">
   <input type="hidden" name="versao_id" value="{{versao_id}}">
   <input type="hidden" name="hash_pdf" value="{{hash_pdf}}">
-  <label class="confirmacao"><input type="checkbox" name="confirmo" value="sim" required> <span>{{confirmacao}}</span></label>
+  <label class="confirmacao"><input type="checkbox" name="confirmo" value="sim" required{{descrito}}{{foco}}> <span>{{confirmacao}}</span></label>
+  {{erro}}
   <button class="botao botao--primario" type="submit">{{aprovar}}</button>
   <p class="efeito">{{efeito}}</p>
 </form>
