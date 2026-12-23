@@ -30,8 +30,6 @@ from src.db.auditoria import registrar_auditoria
 ATOR = "coletor"
 ACAO = "completar_descricao_pelo_ats"
 ACAO_JA_EXISTE = "vaga_ja_existe_no_ats"
-CAMPOS_DE_TEXTO = ("id_externo", "url", "titulo", "descricao", "local")
-FORA_DO_FORMATO = "resposta fora do formato"
 SEPARADORES_DE_LOCAL = r"[,(|/;]|\s-\s"
 
 
@@ -159,7 +157,7 @@ class _Consultas:
             resposta = coletor._buscar(url)
             if resposta.status_code != 200:
                 raise ValueError(f"status {resposta.status_code}")
-            return _traduzir(leitor, resposta.json(), board, coletor)
+            return greenhouse.traduzir_board(leitor.traduzir, resposta.json(), board, coletor)
         except (httpx.HTTPError, DominioNaoPermitido, ValueError) as exc:
             self.resumo.falhas.append(f"{slug}/{board}: {exc}")
             return []
@@ -176,16 +174,6 @@ class _Consultas:
     def fechar(self) -> None:
         for coletor in self.coletores.values():
             coletor.fechar()
-
-
-def _traduzir(leitor: Leitor, payload, board: str, coletor: ColetorHttp) -> list[VagaBruta]:
-    try:
-        vagas = leitor.traduzir(payload, board, coletor)
-    except (AttributeError, KeyError, TypeError) as exc:
-        raise ValueError(FORA_DO_FORMATO) from exc
-    if not all(isinstance(getattr(v, c), str) for v in vagas for c in CAMPOS_DE_TEXTO):
-        raise ValueError(FORA_DO_FORMATO)
-    return vagas
 
 
 def _pares(

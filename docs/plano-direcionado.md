@@ -39,11 +39,16 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   lidos
 - [x] F4.8, `make completar-vagas` (`src/coletor/complemento.py`): vaga de alerta sem descrição
   recebe a do board público da empresa no Greenhouse ou no Ashby; o link do ATS fica na
-  `auditoria`; sem migration; a ligação na rotina diária vem depois (`docs/coleta.md`)
+  `auditoria`; sem migration; roda dentro do `make descobrir`, antes da triagem (`docs/coleta.md`)
 - [x] F4.2, funil de triagem em `src/triagem/` (duplicata, filtros, pré-nota sem IA, pontuação final
   só para as `vagas_pre_pontuadas_max` melhores acima de `pre_nota_minima_para_forte`, com cache por
   hash); sem migration, o motivo do descarte e a nota ficam em `vaga.motivo_descarte` e `vaga.nota`;
   prompt em `prompts/pontuar_vaga.md` para a F2.4 citar; ordem e limites em `docs/triagem.md`
+- [x] F4.10, `make descobrir` (`src/triagem/rotina.py`) coleta as fontes de `rodada_diaria.fontes`,
+  grava sem duplicar, completa a vaga de alerta e roda o funil; com `sistema_ativo` desligado a
+  rodada é pulada inteira e com o tier desligado não chama o roteador; rotina `descoberta` no
+  agendamento; sem migration; relatório e regras em `docs/coleta.md`; para rodar sozinha faltam o
+  M3 e ligar `sistema_ativo`
 - [x] F4.3, `make coletar-alertas` (`src/coletor/alertas_*.py`, `config/alertas.yaml`): gatilho de 7
   regras em ordem fixa separa alerta de vaga do resto dos emails do LinkedIn; só `alerta_vaga` gera
   vaga (uma por cartão completo, URL canônica sem rastreio), mensagem de recrutador vira

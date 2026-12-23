@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
@@ -61,6 +62,7 @@ class ResumoDoFunil:
     adiadas: int = 0
     aguardando: int = 0
     transicoes_recusadas: int = 0
+    descartadas_por_fonte: Counter[str] = field(default_factory=Counter)
 
 
 def _triar_uma(
@@ -75,16 +77,19 @@ def _triar_uma(
     if original is not None:
         repositorio.descartar(vaga.id, texto_do_motivo(Motivo.DUPLICATA, f"vaga {original}"))
         resumo.duplicadas += 1
+        resumo.descartadas_por_fonte[vaga.fonte] += 1
         return
     eliminada = motivo_de_descarte(vaga, config.filtros, hoje)
     if eliminada is not None:
         repositorio.descartar(vaga.id, texto_do_motivo(*eliminada))
         resumo.descartadas_por_filtro += 1
+        resumo.descartadas_por_fonte[vaga.fonte] += 1
         return
     nota = calcular_pre_nota(vaga, inventario, config, hoje)
     if nota < config.pre_nota_minima:
         repositorio.descartar(vaga.id, texto_do_motivo(Motivo.PRE_NOTA, str(nota)), nota)
         resumo.descartadas_por_pre_nota += 1
+        resumo.descartadas_por_fonte[vaga.fonte] += 1
         return
     repositorio.triar(vaga.id, nota)
     resumo.triadas += 1
@@ -145,6 +150,7 @@ def _pontuar_melhores(
                 resumo.chamadas_ao_modelo += int(erro.chamou_modelo)
                 motivo = texto_do_motivo(Motivo.PONTUACAO_INVALIDA, erro.codigo)
                 repositorio.descartar(item.vaga.id, motivo)
+                resumo.descartadas_por_fonte[item.vaga.fonte] += 1
             except PontuacaoAdiada:
                 resumo.adiadas += 1
             except (ModeloIndisponivel, OrcamentoEsgotado, httpx.HTTPError):
@@ -164,13 +170,15 @@ def executar_funil(
     config: ConfiguracaoTriagem | None = None,
     padroes: ConfiguracaoPadroes | None = None,
     hoje: date | None = None,
+    pontuar: bool = True,
 ) -> ResumoDoFunil:
     config = config or configuracao_triagem()
     padroes = padroes or configuracao_padroes()
     resumo = ResumoDoFunil()
     _triar_novas(repositorio, inventario, config, hoje or date.today(), resumo)
     try:
-        _pontuar_melhores(repositorio, inventario, roteador, config, padroes, resumo)
+        if pontuar:
+            _pontuar_melhores(repositorio, inventario, roteador, config, padroes, resumo)
     finally:
         resumo.aguardando = len(repositorio.aguardando())
     return resumo

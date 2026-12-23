@@ -73,6 +73,10 @@ auditoria:
 gmail-autorizar:
 	$(PY) scripts/autorizar_gmail.py
 
+.PHONY: descobrir
+descobrir:
+	$(PY) -m src.triagem.rotina
+
 conteudo:
 	$(PY) -m src.conteudo
 
