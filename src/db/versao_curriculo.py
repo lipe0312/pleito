@@ -11,10 +11,10 @@ TAMANHO_HASH_PDF = 32
 SQL_REGISTRAR = """
 INSERT INTO versao_curriculo (
     vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
-    linhas_livres, validacao, prompt_versao, modelo, origem
+    linhas_livres, validacao, prompt_versao, modelo, origem, agente
 )
 SELECT %s, %s::familia, %s::idioma, COALESCE(MAX(numero), 0) + 1, %s, %s, %s, %s,
-       %s, %s, %s, %s, %s::origem_versao
+       %s, %s, %s, %s, %s::origem_versao, %s
 FROM versao_curriculo
 WHERE vaga_id = %s
 RETURNING id, numero
@@ -22,7 +22,7 @@ RETURNING id, numero
 
 SQL_HISTORICO = """
 SELECT id, numero, nivel::text, origem::text, hash_pdf, prompt_versao, modelo, caminho_pdf,
-       validacao, paginas, criada_em, aprovada, enviada
+       validacao, paginas, criada_em, aprovada, enviada, agente, entregue_em
 FROM historico_versao_curriculo
 WHERE vaga_id = %s
 ORDER BY numero
@@ -33,6 +33,7 @@ class Origem(StrEnum):
     GERADA = "gerada"
     REFEITA = "refeita"
     CHAT = "chat"
+    AGENTE = "agente"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +50,7 @@ class NovaVersao:
     origem: Origem | str
     linhas_livres: float | None = None
     validacao: Mapping[str, object] | None = None
+    agente: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,12 +74,16 @@ class VersaoHistorico:
     criada_em: object
     aprovada: bool
     enviada: bool
+    agente: str | None
+    entregue_em: object | None
 
 
 def registrar_versao(conexao, versao: NovaVersao) -> RegistroVersao:
     origem = Origem(versao.origem)
     if len(versao.hash_pdf) != TAMANHO_HASH_PDF:
         raise ValueError("hash do PDF precisa ser um SHA-256 de 32 bytes")
+    if (origem is Origem.AGENTE) != bool(versao.agente):
+        raise ValueError("nome do agente e obrigatorio na origem agente e proibido nas outras")
     with conexao.cursor() as cursor:
         cursor.execute(
             SQL_REGISTRAR,
@@ -94,6 +100,7 @@ def registrar_versao(conexao, versao: NovaVersao) -> RegistroVersao:
                 versao.prompt_versao,
                 versao.modelo,
                 origem.value,
+                versao.agente or None,
                 versao.vaga_id,
             ),
         )
@@ -120,6 +127,8 @@ def historico_da_vaga(conexao, vaga_id: int) -> list[VersaoHistorico]:
             criada_em=linha[10],
             aprovada=linha[11],
             enviada=linha[12],
+            agente=linha[13],
+            entregue_em=linha[14],
         )
         for linha in linhas
     ]

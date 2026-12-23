@@ -104,3 +104,56 @@ def gravar_vagas(conexao, vagas: list[VagaBruta]) -> ResumoGravacao:
     return ResumoGravacao(
         recebidas=len(vagas), inseridas=inseridas, duplicadas=len(vagas) - inseridas
     )
+
+
+SQL_SEM_DESCRICAO = """
+SELECT v.id, e.nome, v.titulo, v.local
+FROM vaga v JOIN empresa e ON e.id = v.empresa_id
+WHERE v.estado = 'descoberta' AND v.motivo_descarte IS NULL AND btrim(v.descricao) = ''
+ORDER BY v.id
+"""
+SQL_VAGA_DO_ATS = """
+SELECT v.id FROM vaga v JOIN fonte f ON f.id = v.fonte_id
+WHERE f.slug = %s AND v.id_externo = %s
+"""
+SQL_JA_ANOTADA = """
+SELECT 1 FROM auditoria WHERE entidade = 'vaga' AND entidade_id = %s AND acao = %s
+"""
+SQL_COMPLETAR = """
+UPDATE vaga SET descricao = %s
+WHERE id = %s AND estado = 'descoberta' AND motivo_descarte IS NULL AND btrim(descricao) = ''
+RETURNING id
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class VagaSemDescricao:
+    id: int
+    empresa: str
+    titulo: str
+    local: str
+
+
+def vagas_sem_descricao(conexao) -> list[VagaSemDescricao]:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_SEM_DESCRICAO)
+        return [VagaSemDescricao(i, e, t, local or "") for i, e, t, local in cursor.fetchall()]
+
+
+def id_da_vaga_no_ats(conexao, fonte: str, id_externo: str) -> int | None:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_VAGA_DO_ATS, (fonte, _texto(id_externo)))
+        linha = cursor.fetchone()
+    return linha[0] if linha else None
+
+
+def completar_descricao(conexao, vaga_id: int, descricao: str) -> bool:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_COMPLETAR, (_texto(descricao), vaga_id))
+        return cursor.fetchone() is not None
+
+
+def vaga_ja_anotada(conexao, vaga_id: int, acao: str) -> bool:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_JA_ANOTADA, (str(vaga_id), acao))
+        return cursor.fetchone() is not None

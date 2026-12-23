@@ -25,6 +25,7 @@ def conectar(componente: str) -> psycopg.Connection:
     variaveis = {
         "app": ("pleito_app_login", "POSTGRES_APP_PASSWORD"),
         "painel": ("pleito_painel_login", "POSTGRES_PANEL_PASSWORD"),
+        "agente": ("pleito_agente_login", "POSTGRES_AGENT_PASSWORD"),
     }
     if componente not in variaveis:
         raise ValueError("componente de banco desconhecido")

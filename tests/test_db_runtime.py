@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.db.auditoria import registrar_auditoria
-from src.db.conexao import ConfiguracaoBancoInvalida, validar_destino
+from src.db.conexao import ConfiguracaoBancoInvalida, conectar, validar_destino
 from src.db.flags import ler_flag
 
 
@@ -55,3 +55,28 @@ def test_rotacao_nao_passa_senha_por_argumento_de_processo():
     assert 'python3 - "$role" "$nova"' not in script
     assert 'python3 - "$chave" "$nova"' not in script
     assert "printf '%s\\n' \"$nova\" | python3" in script
+
+
+@pytest.fixture
+def ambiente_do_banco(monkeypatch):
+    monkeypatch.setenv("POSTGRES_HOST", "127.0.0.1")
+    monkeypatch.setenv("POSTGRES_PORT", "55432")
+    monkeypatch.setenv("POSTGRES_DB", "pleito")
+    monkeypatch.setenv("POSTGRES_APP_PASSWORD", "senha-ficticia-app")
+    monkeypatch.delenv("POSTGRES_AGENT_PASSWORD", raising=False)
+    return monkeypatch
+
+
+def test_agente_conecta_com_login_e_senha_proprios(ambiente_do_banco):
+    ambiente_do_banco.setenv("POSTGRES_AGENT_PASSWORD", "senha-ficticia-agente")
+    with patch("src.db.conexao.psycopg.connect") as conexao:
+        conectar("agente")
+    esperado = {"user": "pleito_agente_login", "password": "senha-ficticia-agente"}
+    assert esperado.items() <= conexao.call_args.kwargs.items()
+
+
+def test_agente_sem_senha_propria_nao_cai_na_credencial_da_aplicacao(ambiente_do_banco):
+    with patch("src.db.conexao.psycopg.connect") as conexao:
+        with pytest.raises(ConfiguracaoBancoInvalida):
+            conectar("agente")
+    conexao.assert_not_called()

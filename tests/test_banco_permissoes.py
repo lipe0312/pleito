@@ -248,7 +248,7 @@ def _preparar_aprovacao(banco, hash_aprovado: bytes | None = None) -> tuple[int,
             INSERT INTO pleito.versao_curriculo (
                 vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas
             )
-            VALUES (%s, 'dados', 'pt', 'teste.tex', 'teste.pdf', %s, 1)
+            VALUES (%s, 'dados_ml_ia', 'pt', 'teste.tex', 'teste.pdf', %s, 1)
             RETURNING id
             """,
             (vaga_id, hash_pdf),

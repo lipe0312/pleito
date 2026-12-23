@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from src.coletor.base import ColetorHttp, inferir_modelo, inferir_senioridade, registrar
-from src.coletor.contratos import MotivoNoGo, ResultadoColeta
-from src.coletor.greenhouse import limpar_html
+from src.coletor.contratos import ResultadoColeta
+from src.coletor.greenhouse import limpar_html, percorrer_boards
 from src.config import carregar
 
 API = "https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=false"
@@ -41,16 +41,4 @@ class FonteAshby(ColetorHttp):
         boards = carregar("fontes")["fontes"]["ashby"]["boards"]
         if not self._preparar(resultado, API.format(board=boards[0])):
             return
-        for board in boards:
-            if len(resultado.vagas) >= limite:
-                break
-            resposta = self._buscar(API.format(board=board))
-            resultado.http_status = resposta.status_code
-            if resposta.status_code != 200:
-                resultado.evidencia[board] = f"status {resposta.status_code}"
-                continue
-            encontradas = parse_board(resposta.json(), board, self)
-            resultado.evidencia[board] = len(encontradas)
-            resultado.vagas.extend(encontradas[: limite - len(resultado.vagas)])
-        if not resultado.vagas and not resultado.motivos:
-            resultado.motivos.append(MotivoNoGo.SEM_DADOS)
+        percorrer_boards(self, resultado, boards, API, parse_board, limite)
