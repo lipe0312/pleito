@@ -1802,7 +1802,7 @@ itens:
     titulo: Servidor MCP local com as ferramentas de leitura
     zona: mcp
     depende: [F5.4, F4.10]
-    schema: false
+    schema: true
     toca: [seguranca, dado-pessoal, config]
     modelo: opus-high
     problema: >-
@@ -1814,6 +1814,7 @@ itens:
       - texto da vaga limpo, cortado e entre as marcas de nao confiavel do F3.0, com fonte e link original
       - limites de itens, de tamanho e janela de dias em config/agente.yaml
       - modo --ficticio com os dados de teste, para experimentar sem banco e sem dado real
+      - view estreita com o motivo e os alertas da nota por vaga, sem dar acesso a auditoria
     ve: no Claude do Mac, perguntar quais vagas boas vieram esta semana e receber a lista com nota, motivo e link
     criterios:
       - teste de arquitetura trava a lista de ferramentas e recusa nome novo fora dela
