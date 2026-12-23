@@ -57,16 +57,22 @@ descrição. O site do alerta nunca é aberto. A ligação na rotina diária é 
 
 - entram só vagas em `descoberta`, sem motivo de descarte e sem descrição
 - fontes em `complemento.fontes` (Greenhouse e Ashby), cada uma conferida pelos termos e pelo
-  `robots.txt`; Lever e Gupy estão proibidas
+  `robots.txt` (lido uma vez por host na rodada, com o `crawl_delay` dele); Lever e Gupy estão
+  proibidas
 - a empresa casa pelo nome normalizado igual ao board (ou ao `ats` de `empresas_alvo`); nome
   parecido não casa e nenhum board é adivinhado
 - o título casa pelas palavras em comum, a partir de `similaridade_titulo_minima`; o local precisa
-  ser compatível; duas candidatas separadas por menos de `folga_minima` deixam a vaga como está
+  ser compatível (alerta sem lugar só aceita vaga sem lugar ou com marca de
+  `local_sem_lugar_aceita`, para empresa homônima de fora não entrar); duas candidatas separadas por menos de `folga_minima` deixam a vaga como está
 - só a descrição é gravada, como texto e dado; o `hash_conteudo` continua o do alerta, para o
   mesmo alerta repetido não virar outra linha
 - o link do ATS **não** substitui `vaga.url`: fica na `auditoria`
-  (`completar_descricao_pelo_ats`), com a fonte, o id no ATS e, se a vaga já existe no banco pela
-  fonte do ATS, o id dela. Levar esse link à tela é item à parte
+  (`completar_descricao_pelo_ats`), com a fonte e o id no ATS. Levar esse link à tela é item à
+  parte
+- se a vaga já existe no banco pela fonte do ATS, a do alerta não é completada: a `auditoria`
+  anota uma vez (`vaga_ja_existe_no_ats`, com o id da existente), para uma vaga já descartada ou
+  aplicada não voltar pela cópia
+- board que responde fora do formato vira falha no resumo e os outros seguem
 
 ## Acrescentar uma fonte
 

@@ -207,3 +207,4 @@ complemento:
   folga_minima: 0.1
   local_ignorado: [remoto, remote, hibrido, hybrid, presencial, onsite]
   local_equivalencias: {brasil: brazil}
+  local_sem_lugar_aceita: [brazil, sao paulo]

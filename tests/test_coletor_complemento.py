@@ -100,6 +100,8 @@ class CursorFalso:
                 (v["id"],) for v in banco.vagas
                 if v["fonte_id"] == banco.fontes[p[0]] and v["id_externo"] == p[1]
             ]
+        elif texto.startswith("SELECT 1 FROM auditoria"):
+            self.linhas = [(1,) for a in banco.auditoria if a[3] == p[0] and a[1] == p[1]]
         elif texto.startswith("UPDATE vaga SET descricao"):
             for v in aberta:
                 if v["id"] == p[1]:
@@ -188,7 +190,6 @@ def test_vaga_de_alerta_recebe_descricao_e_registra_a_origem(rede):
         "fonte": "greenhouse",
         "url": "https://boards.greenhouse.io/stone/jobs/77",
         "id_externo": "77",
-        "vaga_existente_id": None,
     }
 
 
@@ -323,16 +324,23 @@ def test_alerta_repetido_depois_do_complemento_nao_duplica_nem_apaga(rede):
     assert [v["descricao"] for v in banco.vagas] == ["Python e SQL"]
 
 
-def test_vaga_ja_existente_pelo_ats_nao_duplica_e_fica_anotada(rede):
+@pytest.mark.parametrize("estado", ["descoberta", "descartada", "aplicada"])
+def test_vaga_ja_existente_pelo_ats_nao_completa_a_do_alerta_e_anota_uma_vez(rede, estado):
     banco = BancoFalso()
-    do_ats = banco.nova_vaga(empresa="stone", fonte_id=2, id_externo="77", descricao="do ats")
-    banco.nova_vaga()
+    do_ats = banco.nova_vaga(
+        empresa="stone", fonte_id=2, id_externo="77", descricao="do ats", estado=estado
+    )
+    alerta = banco.nova_vaga()
     _greenhouse(rede, _job())
 
-    _completar(banco)
+    primeira, segunda = _completar(banco), _completar(banco)
 
-    assert len(banco.vagas) == 2
-    assert banco.auditoria[0][5]["vaga_existente_id"] == do_ats["id"]
+    assert (primeira.ja_existentes, primeira.completadas) == (1, 0)
+    assert (segunda.ja_existentes, segunda.completadas) == (1, 0)
+    assert alerta["descricao"] == ""
+    ((ator, acao, entidade, ident, _, depois),) = banco.auditoria
+    assert (acao, entidade, ident) == ("vaga_ja_existe_no_ats", "vaga", str(alerta["id"]))
+    assert depois["vaga_existente_id"] == do_ats["id"]
 
 
 def test_html_e_instrucao_escondida_sao_gravados_so_como_dado(rede):
@@ -403,3 +411,87 @@ def test_sql_so_alcanca_vaga_aberta_e_sem_descricao(sql):
     texto = " ".join(getattr(repositorio, sql).split())
     for guarda in ("estado = 'descoberta'", "motivo_descarte IS NULL", "descricao) = ''"):
         assert guarda in texto
+
+
+def test_robots_que_proibe_nao_deixa_buscar_o_board(rede):
+    rede.get(url__regex=r".*/robots\.txt$").respond(200, text="User-agent: *\nDisallow: /\n")
+    board = _greenhouse(rede, _job())
+    banco = BancoFalso()
+    banco.nova_vaga()
+
+    resumo = _completar(banco)
+
+    assert board.call_count == 0
+    assert resumo.falhas == ["greenhouse/stone: robots.txt proibe"]
+
+
+def test_robots_uma_vez_por_host_na_rodada(rede):
+    banco = BancoFalso()
+    banco.nova_vaga()
+    banco.nova_vaga(empresa="XP Inc.")
+    banco.nova_vaga(empresa="Linear")
+    _greenhouse(rede, _job())
+    _greenhouse(rede, _job(), board="xpinc")
+    rede.get(ASHBY.format("linear")).respond(200, json={"jobs": []})
+
+    _completar(banco)
+
+    hosts = [c.request.url.host for c in rede.calls if c.request.url.path == "/robots.txt"]
+    assert sorted(hosts) == ["api.ashbyhq.com", "boards-api.greenhouse.io"]
+
+
+def test_crawl_delay_do_robots_vale_entre_os_boards(rede, monkeypatch):
+    esperas: list[float] = []
+    monkeypatch.setattr("src.coletor.conformidade.time.sleep", esperas.append)
+    rede.get(url__regex=r".*/robots\.txt$").respond(200, text="User-agent: *\nCrawl-delay: 7\n")
+    banco = BancoFalso()
+    banco.nova_vaga()
+    banco.nova_vaga(empresa="XP Inc.")
+    _greenhouse(rede, _job())
+    _greenhouse(rede, _job(), board="xpinc")
+
+    _completar(banco)
+
+    assert len(esperas) == 2
+    assert all(6 < espera <= 7 for espera in esperas)
+
+
+@pytest.mark.parametrize("local", ["", "Remoto", "Remote"])
+@pytest.mark.parametrize("do_ats", ["San Francisco, US", "Remote - US"])
+def test_alerta_sem_lugar_nao_casa_com_homonima_de_fora(rede, local, do_ats):
+    banco = BancoFalso()
+    vaga = banco.nova_vaga(local=local)
+    _greenhouse(rede, _job(local=do_ats))
+
+    assert _completar(banco).completadas == 0
+    assert vaga["descricao"] == ""
+
+
+@pytest.mark.parametrize("do_ats", ["", "Remote", "Sao Paulo, Brazil", "Brasil"])
+def test_alerta_sem_lugar_aceita_vaga_sem_lugar_ou_no_brasil(rede, do_ats):
+    banco = BancoFalso()
+    banco.nova_vaga()
+    _greenhouse(rede, _job(local=do_ats))
+
+    assert _completar(banco).completadas == 1
+
+
+@pytest.mark.parametrize("payload", [
+    {"jobs": None},
+    {"jobs": [None]},
+    {"jobs": [{**_job(), "location": "Sao Paulo"}]},
+    {"jobs": [{**_job(), "location": {"name": {"pais": "BR"}}}]},
+    {"jobs": "texto"},
+    [],
+])
+def test_payload_malformado_vira_falha_e_os_outros_boards_seguem(rede, payload):
+    banco = BancoFalso()
+    ruim = banco.nova_vaga()
+    boa = banco.nova_vaga(empresa="XP Inc.")
+    rede.get(GREENHOUSE.format("stone")).respond(200, json=payload)
+    _greenhouse(rede, _job(), board="xpinc")
+
+    resumo = _completar(banco)
+
+    assert (ruim["descricao"], boa["descricao"]) == ("", "Python e SQL")
+    assert resumo.falhas == ["greenhouse/stone: resposta fora do formato"]

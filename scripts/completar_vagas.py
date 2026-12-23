@@ -15,6 +15,7 @@ def main() -> None:
     print(
         f"vagas sem descricao: {resumo.pendentes} · completadas: {resumo.completadas}"
         f" · sem par: {resumo.sem_par} · ambiguas: {resumo.ambiguas}"
+        f" · ja no banco pelo ATS: {resumo.ja_existentes}"
     )
     for falha in resumo.falhas:
         print(f"falha: {falha}")

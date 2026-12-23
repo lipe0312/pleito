@@ -116,6 +116,9 @@ SQL_VAGA_DO_ATS = """
 SELECT v.id FROM vaga v JOIN fonte f ON f.id = v.fonte_id
 WHERE f.slug = %s AND v.id_externo = %s
 """
+SQL_JA_ANOTADA = """
+SELECT 1 FROM auditoria WHERE entidade = 'vaga' AND entidade_id = %s AND acao = %s
+"""
 SQL_COMPLETAR = """
 UPDATE vaga SET descricao = %s
 WHERE id = %s AND estado = 'descoberta' AND motivo_descarte IS NULL AND btrim(descricao) = ''
@@ -147,4 +150,10 @@ def id_da_vaga_no_ats(conexao, fonte: str, id_externo: str) -> int | None:
 def completar_descricao(conexao, vaga_id: int, descricao: str) -> bool:
     with conexao.cursor() as cursor:
         cursor.execute(SQL_COMPLETAR, (_texto(descricao), vaga_id))
+        return cursor.fetchone() is not None
+
+
+def vaga_ja_anotada(conexao, vaga_id: int, acao: str) -> bool:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_JA_ANOTADA, (str(vaga_id), acao))
         return cursor.fetchone() is not None

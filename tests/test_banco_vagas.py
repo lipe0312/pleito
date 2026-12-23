@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from src.coletor.complemento import ACAO, ATOR
+from src.coletor.complemento import ACAO, ACAO_JA_EXISTE, ATOR, Desfecho
 from src.coletor.complemento import _gravar as gravar_complemento
 from src.coletor.contratos import VagaBruta
 from src.coletor.repositorio import ResumoGravacao, gravar_vagas, vagas_sem_descricao
@@ -181,7 +181,7 @@ def _do_ats(rotulo: str) -> VagaBruta:
     return _vaga(rotulo, "ats", url="https://boards.greenhouse.io/empresaficticia/jobs/2")
 
 
-def _completar(vaga_id: int, rotulo: str, descricao: str) -> bool:
+def _completar(vaga_id: int, rotulo: str, descricao: str) -> Desfecho:
     with conectar("app") as conexao:
         return gravar_complemento(conexao, vaga_id, _do_ats(rotulo), descricao)
 
@@ -216,7 +216,7 @@ def test_complemento_grava_descricao_e_auditoria_com_fonte_e_url(banco, rotulo):
     _gravar([alerta])
     vaga_id = _linha(banco, alerta)[0]
 
-    assert _completar(vaga_id, rotulo, "descricao do ats") is True
+    assert _completar(vaga_id, rotulo, "descricao do ats") == Desfecho.COMPLETADA
 
     assert _linha(banco, alerta) == (vaga_id, "descricao do ats", alerta.url)
     ats = _do_ats(rotulo)
@@ -228,7 +228,6 @@ def test_complemento_grava_descricao_e_auditoria_com_fonte_e_url(banco, rotulo):
                 "fonte": "greenhouse",
                 "url": ats.url,
                 "id_externo": ats.id_externo,
-                "vaga_existente_id": None,
             },
         )
     ]
@@ -245,8 +244,8 @@ def test_complemento_nao_muda_vaga_completa_nem_fora_de_descoberta(banco, rotulo
     banco.commit()
     _completar(completa_id, rotulo, "primeira")
 
-    assert _completar(completa_id, rotulo, "segunda") is False
-    assert _completar(triada_id, rotulo, "segunda") is False
+    assert _completar(completa_id, rotulo, "segunda") == Desfecho.INALTERADA
+    assert _completar(triada_id, rotulo, "segunda") == Desfecho.INALTERADA
 
     assert _linha(banco, alerta)[1] == "primeira"
     assert _linha(banco, triada)[1] == ""
@@ -276,3 +275,18 @@ def test_vaga_sai_das_pendentes_depois_do_complemento(banco, rotulo):
     _completar(vaga_id, rotulo, "descricao do ats")
 
     assert vaga_id not in _pendentes()
+
+
+def test_vaga_ja_existente_pelo_ats_nao_completa_a_do_alerta_e_anota_uma_vez(banco, rotulo):
+    alerta = _alerta(rotulo)
+    ats = _do_ats(rotulo)
+    _gravar([alerta, ats])
+    vaga_id = _linha(banco, alerta)[0]
+    existente_id = _linha(banco, ats)[0]
+
+    assert _completar(vaga_id, rotulo, "descricao do ats") == Desfecho.JA_EXISTENTE
+    assert _completar(vaga_id, rotulo, "descricao do ats") == Desfecho.JA_EXISTENTE
+
+    assert _linha(banco, alerta)[1] == ""
+    ((ator, acao, depois),) = _auditoria(banco, vaga_id)
+    assert (ator, acao, depois["vaga_existente_id"]) == (ATOR, ACAO_JA_EXISTE, existente_id)
