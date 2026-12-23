@@ -85,6 +85,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   dia, vagas por etapa com o último email; leitura só `SELECT` pelo papel do painel
   (`src/painel/repositorio.py`); `make painel-ficticio` sobe o painel com fixture fictícia, sem
   banco (padrões em `docs/painel-design.md`)
+- [x] F4.9, vagas boas do dia na tela Hoje (nota, motivo, fonte, link original e alertas) com os
+  descartes agregados por motivo, e resumo diário com a contagem real, as 3 primeiras e os emails de
+  plataforma por tipo; vaga sem IA sai marcada como pré-nota (`docs/painel-design.md`)
 - [x] F1.7, agendamento por launchd em `src/agendamento/`: `make agendamento-plist` gera o plist
   de `config/limites.yaml` (várias janelas de horário mais o intervalo do Gmail) em
   `dados/agendamento/`, sem instalar; o executor aplica `retry_ao_acordar` e registra cada

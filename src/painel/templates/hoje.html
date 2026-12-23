@@ -1,5 +1,13 @@
       <h1>{{titulo}}</h1>
       <p class="data">{{dia}}</p>
+      <section aria-labelledby="vagas">
+        <h2 id="vagas"><span class="nome">{{rotulo_vagas}}</span><span class="contagem">{{total_vagas}}</span></h2>
+        {{vagas}}
+      </section>
+      <section aria-labelledby="descartes">
+        <h2 id="descartes"><span class="nome">{{rotulo_descartes}}</span><span class="contagem">{{total_descartes}}</span></h2>
+        {{descartes}}
+      </section>
       <section aria-labelledby="eventos">
         <h2 id="eventos"><span class="nome">{{rotulo_eventos}}</span><span class="contagem">{{total_eventos}}</span></h2>
         {{eventos}}
