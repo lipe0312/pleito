@@ -188,6 +188,8 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   origem `chat` (só em vaga aguardando ou aprovada, auditoria por trigger) e nunca aprovação;
   `historico_versao_curriculo` marca a aprovada e a enviada; ligar o laço do F3.3 e as telas ficam
   para o F5.2 e o chat
+- [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
+  F5.4 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
 
 ## Contexto a ler antes de implementar
@@ -256,6 +258,8 @@ etapa e atualizam o status sozinhas. O gasto com IA é pequeno, mensal e nunca �
 | LinkedIn | Nunca automatizado; só entra como fonte por email de alerta | plano 10.7 |
 | Banco | Postgres 16 em Docker, isolado do banco da disciplina, permissões por papel e coluna | ADR 0004, 0016 |
 | Painel | FastAPI + HTMX, só em loopback, sem CDN | ADR 0005 |
+| Agente pessoal | Claude, Muse ou ChatGPT por MCP propõem os slots; a chave de API vira opcional | ADR 0027 |
+| Acesso remoto | Só o MCP, por túnel, com credencial e perfil reduzido; painel e banco nunca | ADR 0028 |
 
 ## Decisão de orçamento resolvida
 
