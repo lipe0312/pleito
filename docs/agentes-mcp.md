@@ -10,7 +10,7 @@ itens F2.9, F4.10 e F5.4 a F5.11 no `config/backlog.yaml`. Nada desta página ex
 | Mac, todo dia, sem IA | coleta, dedupe, filtros, pré-nota | escrever texto |
 | Agente, uma vez por semana | escolhe projetos e bullets, reescreve o Sobre, propõe slots, conversa | aprovar, enviar, ler email |
 | Servidor MCP | confere, compila, versiona, recusa com motivo | confiar no agente |
-| Filipe | aprova, rejeita, pede ajuste, aplica | |
+| Filipe | responde no chat, aprova no painel, aplica | |
 
 ## Rodada semanal
 
@@ -35,9 +35,10 @@ sequenceDiagram
         end
     end
     A->>F: vieram estas vagas, este é o currículo de cada uma, o que mudou
-    F->>A: aprova 1 e 3 com código, ajusta a 2, rejeita a 4
+    F->>A: quero a 1 e a 3, ajusta a 2, rejeita a 4
     A->>P: registrar_decisao
-    P->>P: aprovação só com código válido, fora do papel do agente
+    P->>P: grava pedido reversível, sem mudar o estado da vaga
+    F->>P: confere o PDF no painel e confirma os pedidos
 ```
 
 Semana sem vaga boa: a mensagem diz isso e nenhum currículo é gerado.
@@ -53,9 +54,9 @@ Semana sem vaga boa: a mensagem diz isso e nenhum currículo é gerado.
 | `ler_padroes` | leitura | F5.6 | regras de escrita e formato dos slots |
 | `ler_curriculo` | leitura | F5.6 | slots, diff, violações e versão atual de uma vaga |
 | `propor_curriculo` | escrita | F5.7 | valida, compila e cria versão, ou recusa com motivo |
-| `registrar_decisao` | escrita | F5.9 | aprovar com código; rejeitar, ajustar ou adiar sem código |
+| `registrar_decisao` | escrita | F5.9 | grava o pedido de aprovar, rejeitar, ajustar ou adiar; só vale depois de confirmado no painel |
 
-Não existe ferramenta para aprovar sem código, enviar candidatura, ler email, ler arquivo, rodar
+Não existe ferramenta para aprovar, enviar candidatura, ler email, ler arquivo, rodar
 SQL, rodar comando ou mudar config. Um teste de arquitetura trava a lista.
 
 ## O que sai do Mac
@@ -71,7 +72,19 @@ SQL, rodar comando ou mudar config. Um teste de arquitetura trava a lista.
 
 "Agente local" fala com o servidor por stdio, mas o modelo ainda roda na nuvem do provedor. A
 diferença é que nada fica exposto na internet. Vaga vinda de alerta por email sai só com os campos
-da vaga.
+da vaga, e telefone ou email de recrutador dentro da descrição é mascarado.
+
+## Condições da sessão do agente
+
+As travas acima só valem se o agente fala com o pleito apenas pelo MCP. Na rodada semanal ele roda
+sem pasta, shell, navegador, controle do computador e outros conectores, com memória e uso para
+treino desligados. Um agente com acesso ao Mac contorna o MCP (ADR 0027).
+
+## Por que o chat não aprova sozinho
+
+O agente lê tudo o que é digitado no chat, inclusive um código, e poderia aprovar outra vaga no lugar
+da pedida. Também poderia omitir uma mudança ao mostrar o diff. Por isso o painel mostra o PDF real
+e grava a aprovação.
 
 ## Cada agente
 

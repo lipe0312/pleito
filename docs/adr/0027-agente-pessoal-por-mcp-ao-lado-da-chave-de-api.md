@@ -17,8 +17,8 @@ próprio não é o modelo: é a coleta, o funil, os blocos aprovados, o template
 3. Coleta e filtro não passam pelo agente. A rotina diária roda no Mac sem IA; o agente recebe a
    fila já filtrada e com pré-nota.
 4. O agente não aprova, não envia candidatura, não lê email, não lê segredo e não executa comando.
-   Essas ferramentas não existem no servidor. A decisão do Filipe pelo chat só vale com um código
-   que o agente não tem como obter pelo pleito (F5.9).
+   Essas ferramentas não existem no servidor. O que o Filipe responde no chat vira um pedido
+   reversível; a aprovação acontece no painel, sobre o PDF e o diff gerados pelo servidor (F5.9).
 5. O servidor usa um papel de banco próprio, sem grant de `INSERT` em `aprovacao` e `candidatura`.
 6. Ordem: primeiro local, por stdio, com o Claude no Mac. Acesso remoto só na ADR 0028.
 
@@ -27,6 +27,20 @@ A ADR 0017 libera um modelo fixo depois de avaliação. Aqui o modelo é escolhi
 agente e muda sem aviso, então avaliar uma vez não prova nada. A garantia fica toda no servidor:
 o que o validador recusa não vira versão, venha de qual modelo vier. O conjunto adversarial do
 F2.4 roda contra as ferramentas, não contra o modelo.
+
+## Exceções declaradas
+- **Modelo com ferramenta lendo texto de vaga.** O roteador continua sem ferramenta. O agente tem as
+  do servidor MCP, então o texto da vaga pode induzir uma chamada. Por isso toda escrita do agente é
+  reversível e nenhuma libera envio.
+- **Privacidade no provedor.** A ADR 0019 desliga o cache nas chamadas do pleito. Histórico, memória
+  e retenção do agente ficam fora desse controle; M13 a M15 pedem memória e treino desligados.
+- **Orçamento.** A reserva antes da chamada (ADR 0017) não alcança o agente. O limite aqui é de
+  propostas por vaga e por rodada.
+
+## Limite da garantia
+As travas valem para quem fala só pelo MCP. Agente com shell, arquivos, navegador ou controle do
+Mac alcança `.env`, Keychain e painel por fora, e outro conector na mesma sessão pode levar dado
+embora. A rodada semanal roda sem essas ferramentas (F5.8, M13). Sem isso, a garantia não existe.
 
 ## Consequências
 - custo de API pode ser zero; o gasto vira a cota do plano do agente

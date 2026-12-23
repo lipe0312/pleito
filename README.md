@@ -96,6 +96,7 @@ porta 55432; nunca conecta ao PostgreSQL da disciplina na porta 5432.
 - a aplicacao e o painel usam papeis e credenciais diferentes; grants limitam a escrita por
   coluna e auditoria nao pode ser alterada nem apagada
 - o roteador LLM nao oferece ferramentas e valida JSON contra schema estrito
+- agente pessoal por MCP (planejado, ADR 0027) so propoe: nao aprova, nao envia e nao le email
 
 ## Dado pessoal e repositorio publico
 

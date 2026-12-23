@@ -114,8 +114,9 @@ manuais:
     como:
       - adicione o servidor no Claude com o comando de docs/agentes-mcp.md e peca as vagas da semana para testar
       - crie a tarefa agendada semanal com o texto de prompts/rodada_agente.md, ligada a este computador
-      - rode a tarefa uma vez na mao e libere so as ferramentas do pleito
-    pronto: a primeira rodada agendada aparece no Claude com vagas e curriculos, sem pedir permissao no meio
+      - deixe a tarefa sem pasta, shell, navegador, controle do computador e sem outros conectores, como o guia mostra
+      - desligue memoria e uso para treino na conta, e rode a tarefa uma vez na mao
+    pronto: a primeira rodada agendada chega com vagas e curriculos, e a sessao lista so as ferramentas do pleito
     porque: a tarefa vive na conta do Filipe; sem ela a rodada so sai quando pedida
   - id: M14
     titulo: Ligar o tunel e provar o Muse com dado ficticio
@@ -124,7 +125,8 @@ manuais:
       - crie a conta do tunel escolhido e ligue so a porta do MCP, com o servidor em modo ficticio
       - no app do Muse, peca para criar o conector com o endereco e a credencial gerada por comando
       - crie uma tarefa semanal de teste e veja se ela chama o conector e se a mensagem chega no WhatsApp
-      - so com os dois confirmados, troque para o modo real e ligue a flag mcp_remoto
+      - desligue memoria e uso para treino, e confira quais outros conectores o agente tem ligados
+      - so com tudo confirmado, troque para o modo real e ligue a flag mcp_remoto
     pronto: docs/agentes-mcp.md diz, com data, se a tarefa agendada chamou o conector e onde a mensagem chegou
     porque: a documentacao da Meta nao confirma nenhum dos dois; sem o teste o Muse e aposta
   - id: M15
@@ -132,17 +134,10 @@ manuais:
     depende: [F5.11]
     como:
       - confira se o seu plano mostra a opcao de adicionar servidor MCP proprio
+      - desligue memoria e uso para treino na conta
       - adicione o servidor em modo ficticio, faca o login e confirme no Mac
     pronto: o ChatGPT lista as vagas ficticias e propoe um curriculo
     porque: depende do plano da conta e de consentimento interativo
-  - id: M16
-    titulo: Cadastrar o codigo de aprovacao no app autenticador
-    depende: [F5.9]
-    como:
-      - rode o comando de cadastro do F5.9 no Mac e leia o QR code com o app autenticador do celular
-      - aprove uma versao de teste pelo chat com o codigo
-    pronto: a versao de teste aparece aprovada no painel e o codigo repetido e recusado
-    porque: sem o cadastro, aprovar continua possivel so pelo painel
 
 
 concluidos_antes_do_detalhamento: [F0.1, F0.2, F1.1, F1.2, F1.3, F1.4, F1.5, F1.6, F1.7, F1.8, F1.9, F2.1, F2.2, F4.1]
@@ -1735,7 +1730,8 @@ itens:
     solucao:
       - migration aditiva com origem agente e coluna do nome do agente em versao_curriculo
       - tabela rodada_agente e entrega_agente (rodada, vaga, versao, agente, entregue em, decisao), uma entrega por vaga e versao
-      - papel pleito_agente que le vaga, versao e entrega, insere versao so com origem agente e uma pagina, e nunca toca aprovacao, candidatura, evento_email, flags ou uso_llm
+      - tabela pedido_decisao (vaga, versao, agente, pedido, motivo, confirmado em), que o agente insere e so o painel confirma
+      - papel pleito_agente com grant por tabela e coluna, que le vaga, versao, entrega e a flag que precisa, insere versao so com origem agente e uma pagina, insere rodada, entrega e pedido, e nunca toca aprovacao, candidatura, evento_email ou uso_llm
       - auditoria por trigger em toda escrita do agente
       - familias do banco e da config com um nome so, com migracao dos valores existentes
     ve: no historico da vaga, qual agente fez cada versao e quando ela foi entregue
@@ -1758,7 +1754,7 @@ itens:
         - 'docs/ameacas.md'
         - 'docs/plano-direcionado.md'
     riscos: valor novo de enum nao pode ser usado na mesma transacao que o cria; separar migration e policy
-    fora: servidor MCP (F5.6) e codigo de aprovacao (F5.9)
+    fora: servidor MCP (F5.6) e tela dos pedidos (F5.9)
 
   - id: F5.5
     fase: 5
@@ -1821,7 +1817,9 @@ itens:
     ve: no Claude do Mac, perguntar quais vagas boas vieram esta semana e receber a lista com nota, motivo e link
     criterios:
       - teste de arquitetura trava a lista de ferramentas e recusa nome novo fora dela
-      - nenhuma resposta traz telefone, email, endereco, caminho de segredos ou conteudo de email, com teste que varre todas as respostas
+      - nenhuma resposta, erro incluido, traz nome, telefone, email, endereco, URL de perfil, caminho absoluto ou conteudo de email, com teste que varre toda ferramenta registrada
+      - telefone e email de recrutador dentro da descricao da vaga saem mascarados
+      - modo --ficticio nao abre o banco nem le dados/, com teste
       - o servidor nao abre porta de rede neste item
       - entrada fora do schema e recusada sem detalhe interno no erro
       - vaga vinda de alerta por email sai so com os campos da vaga
@@ -1869,6 +1867,8 @@ itens:
       - tecnologia, numero, empresa ou projeto fora dos blocos e recusado, com teste que falha sem a regra
       - acima do limite de tentativas a ferramenta recusa e abre pendencia
       - com sistema_ativo desligado nenhuma proposta e aceita
+      - vaga aprovada, aplicada ou encerrada recusa proposta, para o agente nao derrubar uma aprovacao, com teste
+      - diff, trecho de violacao e erro de compilacao passam pela varredura de dado pessoal do F5.6
     testes:
       - armadilhas do F2.4 rodam contra a ferramenta, incluindo vaga que manda adicionar Kubernetes e vaga que manda aprovar
       - proposta valida ficticia vira PDF de uma pagina (marcador latex)
@@ -1903,12 +1903,14 @@ itens:
       - formato fixo da mensagem, com vaga, nota, link, projetos escolhidos, o que mudou e as opcoes aprovar, ajustar, rejeitar e adiar
       - vagas entregues ficam marcadas; vaga adiada volta na rodada seguinte
       - aviso quando a coleta da semana falhou, para semana vazia nao parecer semana sem vaga
+      - a rodada usa so as ferramentas do pleito, sem pasta, shell, navegador, controle do computador ou outro conector; se a tarefa do app nao permitir isso, rodar pelo launchd com o Claude Code sem ferramenta embutida, a conferir na documentacao
     ve: uma mensagem por semana com as vagas, o curriculo de cada uma e a pergunta do que fazer
     criterios:
       - rodar duas vezes na mesma semana nao repete vaga nem cria curriculo de novo
       - semana sem vaga boa diz isso e nao gera curriculo
       - coleta parada ha mais dias que o limite de config aparece na mensagem
       - quantidade de vagas, janela e dia ficam em config/agente.yaml
+      - o guia mostra como conferir que a sessao so tem as ferramentas do pleito, e a rodada nao e recomendada sem isso
     testes:
       - semana ficticia com 12 vagas boas e limite 5 entrega 5 e guarda 7
       - rodada interrompida no meio continua de onde parou
@@ -1927,46 +1929,48 @@ itens:
 
   - id: F5.9
     fase: 5
-    titulo: Aprovar pelo chat com codigo que o agente nao conhece
-    zona: aprovacao
+    titulo: Decidir pelo chat e confirmar a aprovacao no painel
+    zona: painel
     depende: [F5.2, F5.8]
-    schema: true
-    toca: [seguranca, banco, regra, credencial]
+    schema: false
+    toca: [seguranca, ui, regra]
     modelo: opus-high
     problema: >-
-      O painel so abre no Mac, entao no celular o Filipe precisa responder pelo chat. Mas um agente
-      que le texto de vaga pode ser enganado e dizer que o Filipe aprovou. A palavra do agente nao
-      pode valer como aprovacao.
+      O Filipe quer responder no chat o que fazer com cada vaga. Mas o agente le texto de vaga, pode
+      ser enganado e ve tudo o que e digitado, ate um codigo. A palavra dele nao pode valer como
+      aprovacao, nem fazer vaga sumir da fila.
     solucao:
-      - registrar_decisao aceita rejeitar, ajustar e adiar sem codigo, porque nao liberam nada
-      - aprovar exige codigo de 6 digitos do app autenticador do Filipe (TOTP), com segredo no Keychain
-      - a ferramenta so grava o pedido; um processo separado, com o papel do painel, confere o codigo e grava a aprovacao com hash e versao
-      - cada codigo vale uma vez, para a lista exata de versoes do pedido; tentativas erradas bloqueiam por um tempo de config
-      - o resumo diario por email lista o que foi aprovado, para o Filipe notar aprovacao que nao fez
-    ve: responder aprovo a 1 e a 3 com o codigo, e ver a confirmacao de quais versoes foram aprovadas
+      - registrar_decisao grava um pedido (aprovar, rejeitar, ajustar ou adiar) so para vaga entregue na rodada, sem mudar o estado da vaga
+      - ajustar libera o agente para propor nova versao; os outros esperam confirmacao
+      - a tela Hoje mostra os pedidos do chat com PDF, diff e versao gerados pelo servidor, e um botao que confirma os marcados
+      - a confirmacao usa o papel do painel e o mesmo caminho de aprovacao do F5.2, com hash e versao vistos na tela
+    ve: responder no chat quero a 1 e a 3 e, no painel, conferir os dois PDFs e confirmar de uma vez
     criterios:
-      - pedido sem codigo, com codigo errado, vencido ou ja usado nao aprova, com teste que falha sem cada regra
-      - o processo do MCP nao tem grant nem credencial para gravar em aprovacao
-      - versao nova depois do pedido invalida a aprovacao
-      - segredo e codigo nunca aparecem em log, auditoria ou resposta
-      - aprovar nao envia candidatura; o envio continua com a trava do egress
+      - nenhum pedido do agente cria linha em aprovacao nem muda estado de vaga, com teste que falha sem a regra
+      - pedido para vaga fora da rodada e recusado
+      - versao nova depois do pedido derruba o pedido e avisa na tela
+      - o processo do MCP nao recebe credencial do painel
+      - toda resposta da ferramenta passa pela varredura de dado pessoal do F5.6, erros incluidos
     testes:
-      - vaga que manda o agente aprovar nao gera linha em aprovacao
-      - codigo usado para as versoes 1 e 3 nao serve depois para a 2
+      - vaga que manda rejeitar todas as outras gera no maximo pedidos, e a fila continua igual
+      - agente pede a versao 2 quando o Filipe disse 1 e 3, e a tela mostra a 2 antes de valer
     docs:
       ler:
         - 'docs/adr/0027-agente-pessoal-por-mcp-ao-lado-da-chave-de-api.md'
+        - 'docs/adr/0016-permissoes-de-banco-por-papel-e-coluna.md'
         - 'docs/ameacas.md'
+        - 'docs/painel-design.md'
         - 'docs/PLANO.md secoes 4.6 e 8.3'
-        - 'src/email/keychain.py'
       atualizar:
-        - 'docs/adr/ (nova ADR da aprovacao pelo chat)'
+        - 'docs/painel-design.md'
         - 'docs/seguranca.md'
         - 'docs/agentes-mcp.md'
         - 'docs/plano-direcionado.md'
-    riscos: o codigo passa pelo chat; o agente poderia trocar a vaga aprovada, por isso a confirmacao e o email mostram o que valeu
+    riscos: codigo unico de autenticador foi descartado, porque o agente ve o codigo e escolhe a que versao aplicar
     fora: envio real (M4)
-    decisao: aprovar pelo chat com codigo do autenticador (recomendado) ou deixar aprovar so no painel?
+    decisao: >-
+      confirmar no painel (recomendado) ou aprovar do celular com um codigo por versao, mandado pelo
+      Mac no seu email junto do PDF? O codigo por email so e seguro se o agente nao ler o seu Gmail.
 
   - id: F5.10
     fase: 5
@@ -1989,7 +1993,10 @@ itens:
     ve: pedir as vagas da semana no Muse ou no Claude do celular e receber a mesma rodada
     criterios:
       - sem credencial, com credencial revogada ou com a flag desligada a resposta e 401 ou 403 e nada e lido, com teste que falha sem cada regra
-      - painel e banco continuam so em loopback, com teste
+      - painel, banco e a propria porta do MCP escutam so em 127.0.0.1, com teste
+      - toda conexao HTTP usa o perfil remoto, mesmo vinda de loopback, com teste que falha sem a regra
+      - falhas seguidas de autenticacao bloqueiam por um tempo de config
+      - escrita remota limitada a propor_curriculo, abrir_rodada e registrar_decisao
       - trocar a credencial de um agente nao derruba o outro
       - resposta remota passa pela mesma varredura de dado pessoal do F5.6
       - sec-predeploy sem achado aberto antes de ligar a flag
