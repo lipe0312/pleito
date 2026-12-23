@@ -183,6 +183,8 @@ a rotacao a senha nova autentica e a antiga passa a ser recusada.
 | master password do pgAdmin | seu gerenciador de senhas | fora da maquina |
 | token do Gmail (fase 1) | Keychain do macOS | login do Mac |
 
+A chave do backup (FM.2) fica no Keychain, serviço `pleito-backup`; ver "Backup e restauração".
+
 Regras: senha nunca em arquivo versionado, nem em exemplo; nunca em `export` no terminal, para
 nao cair no historico; nunca reaproveitada entre o cluster da materia e o do pleito.
 
@@ -339,6 +341,65 @@ Todas verificadas contra um Postgres 16 real:
 - transicao de estado fora da maquina do plano 4.11 falha (`vaga_transicao_de_estado`)
 - o agente pessoal nao aprova, nao envia, nao le email e nao confirma o proprio pedido
   (`db/policies/0009_papel_agente.sql`)
+
+## Backup e restauração
+
+`make backup` grava `dados/backup/pleito-AAAAMMDD-HHMMSS.dump.enc` e depois apaga os vencidos.
+O `pg_dump` (formato custom) roda dentro do container e vai por pipe para o `/usr/bin/openssl`:
+o dump nunca toca o disco sem criptografia. O arquivo usa AES-256-CBC com PBKDF2 e leva um
+HMAC-SHA256 no fim, conferido antes de decifrar; arquivo alterado, truncado ou de outra chave é
+recusado. O nome final só aparece depois de os dois processos terminarem bem (temporário, fsync
+e rename), com permissão 600 numa pasta 700. Caminhos, container e textos em
+`config/backup.yaml`. Precisa do Docker de pé.
+
+### Primeira vez: criar a chave
+
+```bash
+make backup-chave
+```
+
+Cria uma chave aleatória no Keychain (serviço `pleito-backup`, conta `chave`). Recusa se já
+existir uma chave e também se já houver backup em `dados/backup/`: chave nova não abre backup
+antigo. Se a chave se perdeu, mova os arquivos para outra pasta antes. A chave não vai para
+arquivo, log nem argumento de processo.
+
+**Sem a chave, o backup não volta.** Se o disco morrer, o Keychain vai junto. Logo depois de
+criar, abra o app Acesso às Chaves, procure `pleito-backup`, mostre a senha e guarde uma cópia
+no seu gerenciador de senhas. Num Mac novo, devolva a mesma chave com o comando abaixo, que
+pergunta o valor sem deixá-lo no histórico:
+
+```bash
+security add-generic-password -s pleito-backup -a chave -w
+```
+
+### Testar o backup (não recupera o banco pleito)
+
+O comando abaixo só prova que o arquivo volta. Ele não recupera nem altera o banco `pleito`, e
+recuperar esse banco a partir de um backup ainda não tem comando.
+
+```bash
+make backup-restaurar
+make backup-restaurar ARGS="--arquivo dados/backup/pleito-20300101-081500.dump.enc"
+```
+
+Sem `--arquivo`, usa o backup íntegro mais recente. Cria um banco descartável
+`pleito_restauracao_<hex>`, restaura, mostra o total de linhas por tabela e apaga o banco. O
+comando recusa o banco `pleito` e qualquer nome fora desse padrão, e só apaga o que ele mesmo
+criou. SIGTERM e SIGHUP durante o teste também apagam o banco
+descartável; um `kill -9` ou o Mac desligando no meio pode deixar um `pleito_restauracao_<hex>`
+com cópia dos dados, que você apaga pelo pgAdmin. Num cluster
+novo, rode `make banco` e `make migrar` antes, porque os papéis não entram no dump.
+
+### Retenção
+
+`retencao_dias.backup` em `config/limites.yaml` (-1 guarda tudo). A idade vem do nome do
+arquivo. Só é apagado arquivo comum com o nome exato do padrão, direto em `dados/backup/`, cujo
+selo confere com a chave atual; symlink, subpasta e outros nomes ficam. Vencido corrompido ou
+de outra chave também fica, e sai à mão. O backup íntegro mais recente nunca é apagado, e
+backup que falhou não apaga nada.
+
+Os backups ficam só neste Mac. Copie `dados/backup/` para outro lugar e guarde a chave separada
+dos arquivos. Sem essa cópia, um disco morto leva tudo.
 
 ## Desligar
 

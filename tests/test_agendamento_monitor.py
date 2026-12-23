@@ -69,6 +69,7 @@ def monitor(tmp_path):
         configuracao_monitor(),
         registro=tmp_path / "execucoes.json",
         avisados=tmp_path / "avisos.json",
+        rotinas=("resumo",),
     )
 
 
@@ -388,3 +389,103 @@ def test_config_liga_o_monitor_por_ultimo_e_em_dry_run():
     assert "--enviar" not in " ".join(ultima.comando)
     vigiadas = set(configuracao_monitor().rotinas)
     assert vigiadas <= {r.nome for r in cfg.rotinas if r.horario}
+
+
+def agendamento_com_backup() -> Agendamento:
+    resumo, ultimo = agendamento().rotinas
+    backup = Rotina("backup", ("make", "backup"), horario="08:15")
+    return replace(agendamento(), rotinas=(resumo, backup, ultimo))
+
+
+def entrada_de_backup(status: str, dias: int = 0) -> dict:
+    return {
+        "rotina": "backup",
+        "janela": dia(8, 15, dias).isoformat(),
+        "em": dia(8, 16, dias).isoformat(),
+        "status": status,
+        "recuperada": False,
+    }
+
+
+@pytest.fixture
+def monitor_com_backup(monitor):
+    return replace(monitor, rotinas=configuracao_monitor().rotinas)
+
+
+def rodar_com_backup(monitor, capsys) -> str:
+    assert executar([], {configuracao_resumo().variavel_destino: DESTINO}, dia(22, 0),
+                    None, monitor, agendamento_com_backup()) == 0
+    return capsys.readouterr().out
+
+
+def test_config_vigia_o_backup_com_texto_proprio():
+    cfg = configuracao_monitor()
+    assert set(cfg.rotinas) == {"resumo", "backup"}
+    for nome in set(cfg.rotinas) - {"resumo"}:
+        textos = cfg.por_rotina[nome]
+        assert textos["assunto"] != cfg.assunto_janela
+        assert textos["corpo"] != cfg.corpo_janela
+        assert textos["motivos"]["falha"] != cfg.motivos["falha"]
+
+
+@pytest.mark.parametrize("status", ["falha", "timeout", "perdida"])
+def test_backup_sem_sucesso_gera_aviso_que_nao_fala_do_resumo(
+    monitor_com_backup, capsys, status
+):
+    gravar(monitor_com_backup, entrada("ok"), entrada_de_backup(status))
+    saida = rodar_com_backup(monitor_com_backup, capsys)
+    textos = monitor_com_backup.por_rotina["backup"]
+    assert textos["assunto"] in saida
+    assert "backup de 10/01 08:15" in saida
+    assert "resumo" not in saida
+    assert "reenviar" not in saida
+
+
+def test_backup_nunca_registrado_tambem_avisa(monitor_com_backup, capsys):
+    gravar(monitor_com_backup, entrada("ok"))
+    saida = rodar_com_backup(monitor_com_backup, capsys)
+    assert monitor_com_backup.motivos["sem_registro"] in saida
+
+
+def test_backup_nao_cobra_janela_anterior_ao_primeiro_registro_dele(monitor_com_backup, capsys):
+    antigas = [entrada("ok", dias=d) for d in (-2, -1, 0)]
+    gravar(monitor_com_backup, *antigas, entrada_de_backup("ok"))
+    assert monitor_com_backup.comando["sem_aviso"] in rodar_com_backup(monitor_com_backup, capsys)
+
+
+def test_aviso_so_de_resumo_fica_igual_com_o_backup_vigiado(monitor_com_backup, capsys):
+    gravar(monitor_com_backup, entrada("falha"), entrada_de_backup("ok"))
+    saida = rodar_com_backup(monitor_com_backup, capsys)
+    cfg = monitor_com_backup
+    linha = cfg.linha_janela.format(
+        rotina="resumo", janela="10/01 07:45", motivo=cfg.motivos["falha"]
+    )
+    corpo = cfg.corpo_janela.format(linhas=linha, log=cfg.log.relative_to(RAIZ))
+    assert cfg.comando["assunto"].format(assunto=cfg.assunto_janela) in saida
+    assert saida.endswith(corpo.strip() + "\n")
+
+
+def test_resumo_e_backup_perdidos_saem_num_aviso_com_cada_texto(monitor_com_backup, gmail):
+    gravar(monitor_com_backup, entrada("falha"), entrada_de_backup("falha"))
+    cfg = monitor_com_backup
+    resumo = configuracao_resumo()
+
+    def criar(variaveis, http):
+        return ClienteResumo(
+            configuracao_gmail(copy.deepcopy(carregar("emails"))),
+            ChaveFalsa(),
+            http,
+            {resumo.variavel_destino: DESTINO},
+            resumo,
+            CLIENTE,
+        )
+
+    variaveis = {resumo.variavel_destino: DESTINO}
+    for _ in range(2):
+        executar(ENVIAR, variaveis, dia(22, 0), criar, cfg, agendamento_com_backup())
+    assert gmail.call_count == 1
+    enviada = mensagem(gmail)
+    assert enviada["Subject"] == cfg.assunto_varias
+    texto = enviada.get_content()
+    assert cfg.motivos["falha"] in texto
+    assert cfg.por_rotina["backup"]["motivos"]["falha"] in texto

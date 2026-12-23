@@ -212,6 +212,10 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
+- [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
+  Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
+  prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
+  resumo (`docs/banco.md`)
 - [x] F5.5, `src/gerador/servico.py`: único caminho que cria versão, usado pelo laço e pronto para tela,
   chat e agente; confere slots por schema, blocos, inventário e LaTeX antes de compilar, monta, valida
   e corta pelo `src/gerador/avaliador.py`, publica arquivos e `versao_curriculo` juntos com trava por
