@@ -47,6 +47,8 @@ class ConfiguracaoMonitor:
     problemas: Mapping[str, str]
     comando: Mapping[str, str]
     erro_assunto: str
+    assunto_varias: str
+    por_rotina: Mapping[str, Mapping]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,8 @@ def configuracao_monitor() -> ConfiguracaoMonitor:
         problemas=dict(bruto["registro_ruim"]["problemas"]),
         comando=dict(bruto["comando"]),
         erro_assunto=bruto["erros"]["assunto"],
+        assunto_varias=bruto["janela"]["assunto_varias"],
+        por_rotina=dict(bruto["janela"]["por_rotina"]),
     )
 
 
@@ -108,6 +112,10 @@ def janelas_sem_resumo(
     perdidas = []
     for nome in cfg.rotinas:
         ultima = janela_mais_recente(por_nome[nome], agora - carencia)
+        desde = inicio
+        if cfg.por_rotina.get(nome, {}).get("conta_do_primeiro_registro"):
+            proprias = (datetime.fromisoformat(e["em"]) for e in entradas if e["rotina"] == nome)
+            desde = min(proprias, default=inicio)
         por_dia: dict = {}
         for e in entradas:
             if e["rotina"] == nome and e["janela"]:
@@ -116,7 +124,7 @@ def janelas_sem_resumo(
         for atraso in reversed(range(cfg.dias_conferidos)):
             janela = ultima - timedelta(days=atraso)
             status = por_dia.get(janela.date(), [])
-            if "ok" in status or (not status and janela < inicio):
+            if "ok" in status or (not status and janela < desde):
                 continue
             perdidas.append((nome, janela, status[-1] if status else "sem_registro"))
     return perdidas
@@ -145,23 +153,31 @@ def _relativo(caminho: Path) -> str:
 def _aviso_de_janelas(
     cfg: ConfiguracaoMonitor, perdidas: list[tuple[str, datetime, str]], avisados: set[str]
 ) -> Aviso | None:
-    chaves, linhas = [], []
+    chaves: list[str] = []
+    linhas: dict[str, list[str]] = {}
     for nome, janela, status in perdidas:
         chave = f"{nome}|{janela.date().isoformat()}"
         if chave in avisados:
             continue
         chaves.append(chave)
-        linhas.append(
+        motivos = {**cfg.motivos, **cfg.por_rotina.get(nome, {}).get("motivos", {})}
+        linhas.setdefault(nome, []).append(
             cfg.linha_janela.format(
                 rotina=nome,
                 janela=janela.strftime(cfg.formato_janela),
-                motivo=cfg.motivos.get(status, cfg.motivos["sem_registro"]),
+                motivo=motivos.get(status, motivos["sem_registro"]),
             )
         )
     if not chaves:
         return None
-    texto = cfg.corpo_janela.format(linhas="\n".join(linhas), log=_relativo(cfg.log))
-    return Aviso(tuple(chaves), cfg.assunto_janela, texto)
+    blocos, assuntos = [], []
+    for nome, da_rotina in linhas.items():
+        textos = cfg.por_rotina.get(nome, {})
+        corpo = textos.get("corpo", cfg.corpo_janela)
+        blocos.append(corpo.format(linhas="\n".join(da_rotina), log=_relativo(cfg.log)))
+        assuntos.append(textos.get("assunto", cfg.assunto_janela))
+    assunto = assuntos[0] if len(assuntos) == 1 else cfg.assunto_varias
+    return Aviso(tuple(chaves), assunto, "\n".join(blocos))
 
 
 def avaliar(

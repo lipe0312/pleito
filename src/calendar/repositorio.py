@@ -47,7 +47,7 @@ FROM pleito.auditoria
 WHERE entidade = %s AND entidade_id = ANY(%s) AND acao = ANY(%s)
 GROUP BY entidade_id, acao
 """
-SQL_REGISTRAR = """
+SQL_AUDITAR = """
 INSERT INTO pleito.auditoria (ator, acao, entidade, entidade_id, depois)
 VALUES (%s, %s, %s, %s, %s)
 """
@@ -107,7 +107,7 @@ class CompromissosNoBanco:
     def registrar(self, acao: str, id_no_calendar: str, depois: Mapping[str, object]) -> None:
         with conectar(COMPONENTE) as conexao, conexao.cursor() as cursor:
             cursor.execute(
-                SQL_REGISTRAR,
+                SQL_AUDITAR,
                 (self._cfg.ator, acao, ENTIDADE, id_no_calendar, Jsonb(dict(depois))),
             )
 

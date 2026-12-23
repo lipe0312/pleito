@@ -215,6 +215,19 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
+- [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
+  Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
+  prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
+  resumo (`docs/banco.md`)
+- [x] F5.5, `src/gerador/servico.py`: único caminho que cria versão, usado pelo laço e pronto para tela,
+  chat e agente; confere slots por schema, blocos, inventário e LaTeX antes de compilar, monta, valida
+  e corta pelo `src/gerador/avaliador.py`, publica arquivos e `versao_curriculo` juntos com trava por
+  vaga no Postgres; proposta repetida devolve a versão que existe; `make gerar` registra a versão;
+  o estado da vaga fica com o banco (F5.2)
+- [x] F5.6, servidor MCP local só de leitura (`src/mcp_pleito/`, `make mcp`, `make mcp-ficticio`, limites
+  em `config/agente.yaml`): `listar_vagas`, `ler_vaga`, `ler_blocos`, `ler_padroes` e `ler_curriculo`
+  por stdio, com varredura de contato em toda resposta e a view `motivo_da_nota` (migration
+  `0008_motivo_da_nota.sql`, policy `0010_motivo_da_nota.sql`); escrita fica no F5.7 a F5.9
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
   F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade

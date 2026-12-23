@@ -463,20 +463,21 @@ sequenceDiagram
   Note over A,V: CAPTCHA nunca é resolvido, vira pendência
 ```
 
-### R9. Gerar currículo por vaga ✅ F2.2, F2.3, F3.1 e F3.3, ⏳ F5.1 (#26) e F5.2 (#27)
+### R9. Gerar currículo por vaga ✅ F2.2, F2.3, F3.1, F3.3, F5.1 e F5.5, ⏳ F5.2 (#27)
 
-`make gerar VAGA=ID FAMILIA=F IDIOMA=pt`; refação com `MOTIVO="..." make gerar VAGA=ID`. Detalhes em `docs/geracao.md`.
+`make gerar VAGA=ID FAMILIA=F IDIOMA=pt`; refação com `MOTIVO="..." make gerar VAGA=ID`. Detalhes em `docs/geracao.md`. Chat e agente entram direto em `propor_versao` do mesmo serviço, com as mesmas conferências.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant L as src/gerador/laco.py
+  participant S as src/gerador/servico.py
   participant C as dados/conteudo blocos e inventário
   participant R as roteador LLM
   participant T as template travado e pdflatex
   participant V as src/validador
   participant D as dados/vagas/ID
-  participant DB as pendencia
+  participant DB as Postgres
   L->>C: blocos, inventário, travado
   loop até laco.tentativas_max
     alt 1ª tentativa sem roteador, tier ou orçamento
@@ -500,7 +501,15 @@ sequenceDiagram
     L->>L: bloqueio volta como código e trecho marcado; nota abaixo do mínimo pede uma melhoria
   end
   alt alguma aprovada
-    L->>D: cv.tex, cv.pdf, diff.json, validacao.json e historico.json
+    L->>S: tentativa escolhida e autor
+    S->>DB: trava da vaga e última versão
+    alt mesma proposta da última versão
+      S-->>L: versão que já existe, nada muda
+    else proposta nova
+      S->>DB: INSERT versao_curriculo com hash do PDF
+      S->>D: cv.tex, cv.pdf, diff.json, validacao.json e historico.json
+      S->>DB: commit; se falhar, os arquivos voltam ao que eram
+    end
   else nenhuma
     L->>DB: INSERT pendência curriculo_invalido com os códigos e a melhor tentativa
   end

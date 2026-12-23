@@ -1,9 +1,10 @@
-rotinas: [resumo]
+rotinas: [resumo, backup]
 dias_conferidos: 3
 avisados: dados/agendamento/avisos.json
 formato_janela: "%d/%m %H:%M"
 janela:
   assunto: "pleito: o resumo não saiu"
+  assunto_varias: "pleito: mais de uma rotina falhou ou não rodou"
   linha: "- {rotina} de {janela}: {motivo}"
   corpo: |
     Janela sem resumo:
@@ -15,6 +16,17 @@ janela:
     timeout: "a rotina estourou o tempo limite"
     perdida: "a janela não rodou; o Mac pode ter estado dormindo"
     sem_registro: "não há registro de execução"
+  por_rotina:
+    backup:
+      assunto: "pleito: o backup do banco falhou ou não rodou"
+      corpo: |
+        Janela sem backup:
+        {linhas}
+
+        Veja o motivo em {log}, corrija e rode make backup. O monitor só avisa: ele não roda a rotina de novo.
+      motivos:
+        falha: "a rotina terminou com erro; o backup do dia pode não ter sido gravado"
+      conta_do_primeiro_registro: true
 registro_ruim:
   assunto: "pleito: registro de execução com problema"
   problemas:
@@ -28,7 +40,7 @@ registro_ruim:
       Não deu para ler o registro de execução: {caminho}
       Renomeie o arquivo. No próximo disparo o executor cria um registro novo; veja o log em {log}.
 comando:
-  descricao: "Avisa janela sem resumo; sem --enviar, só mostra o aviso"
+  descricao: "Avisa janela sem resumo ou sem backup; sem --enviar, só mostra o aviso"
   sem_aviso: "nenhum aviso novo"
   simulacao: "Simulação, nada enviado. Destino: {variavel}. Para enviar de verdade, rode com --enviar."
   assunto: "assunto: {assunto}"

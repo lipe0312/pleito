@@ -44,6 +44,16 @@ chegou: enquanto a rotina `resumo` estiver em dry-run, `ok` no registro não que
 
 Limite: com o Mac desligado o monitor também não roda. O aviso só sai quando o Mac voltar.
 
+## Backup do banco
+
+A rotina `backup` roda `make backup` (`docs/banco.md`) no horário `horarios.backup`, depois do
+resumo e antes do `monitor`, que continua por último. Falha sai com código diferente de zero e
+fica registrada como `falha`; o motivo sai no `agendamento.log`. O `monitor` também vigia o
+backup, com texto próprio em `janela.por_rotina` de `config/monitor.yaml`; o email só sai com
+`--enviar`, como o do resumo. A cobrança começa no primeiro registro do backup, para não acusar
+dias de antes de a rotina existir; sem registro nenhum, ela conta como as outras. Antes da primeira janela, rode `make backup-chave`. Com o agendamento já
+instalado, repita os passos abaixo para a janela nova entrar no plist.
+
 ## Instalação manual (item M3)
 
 1. `make agendamento-plist`

@@ -5,9 +5,12 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from psycopg import Connection
+
 from src.config import ambiente
 from src.conteudo.arquivo import ler_blocos, ler_inventario
 from src.conteudo.configuracao import configuracao_conteudo
+from src.db.conexao import conectar
 from src.gerador.configuracao import ConfiguracaoGerador, configuracao_gerador
 from src.gerador.laco import (
     PedidoDeGeracao,
@@ -18,6 +21,7 @@ from src.gerador.laco import (
 )
 from src.gerador.pendencia import carregar_vaga, inserir_pendencia
 from src.gerador.registro import ler_historico, ler_json
+from src.gerador.servico import BancoDaVaga
 from src.gerador.travado import carregar_travado
 from src.llm.roteador import Roteador
 from src.validador.analise import Vaga
@@ -48,7 +52,10 @@ def _resumo(resultado: ResultadoDoLaco, config: ConfiguracaoGerador) -> str:
         )
     if resultado.escolhida is not None:
         linhas.append(f"escolhida: tentativa {resultado.escolhida}")
-    elif resultado.melhor is not None:
+    if resultado.versao is not None:
+        situacao = "a mesma de antes, nada mudou" if resultado.versao.repetida else "gravada"
+        linhas.append(f"versao {resultado.versao.numero}: {situacao}")
+    if resultado.escolhida is None and resultado.melhor is not None:
         linhas.append(f"melhor tentativa: {resultado.melhor}")
     if resultado.interrompido:
         linhas.append(f"interrompido: {resultado.interrompido}")
@@ -61,6 +68,7 @@ def executar(
     carregar_vaga: Callable[[int], Vaga],
     criar_roteador: Callable[[], Roteador],
     registrar_pendencia: Callable[[int, str, str, str], None],
+    abrir_banco: Callable[[], Connection],
 ) -> int:
     argumentos = _argumentos(argv)
     config = configuracao_gerador()
@@ -94,7 +102,11 @@ def executar(
     def pendencia(categoria: str, detalhe: str, link: str) -> None:
         registrar_pendencia(argumentos.vaga, categoria, detalhe, f"{prefixo}/{link}")
 
-    opcoes = {"config": config, "registrar_pendencia": pendencia}
+    opcoes = {
+        "config": config,
+        "registrar_pendencia": pendencia,
+        "banco": BancoDaVaga(argumentos.vaga, abrir_banco),
+    }
     try:
         if argumentos.refazer is not None:
             resultado = refazer(pedido, pasta, criar_roteador(), argumentos.refazer, **opcoes)
@@ -109,7 +121,14 @@ def executar(
 
 def main() -> None:
     raise SystemExit(
-        executar(sys.argv[1:], ambiente().dados, carregar_vaga, Roteador, inserir_pendencia)
+        executar(
+            sys.argv[1:],
+            ambiente().dados,
+            carregar_vaga,
+            Roteador,
+            inserir_pendencia,
+            lambda: conectar("app"),
+        )
     )
 
 
