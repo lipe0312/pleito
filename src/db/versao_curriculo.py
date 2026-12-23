@@ -20,6 +20,16 @@ WHERE vaga_id = %s
 RETURNING id, numero
 """
 
+SQL_TRAVAR = "SELECT pg_advisory_lock(hashtextextended('versao_curriculo', %s::bigint))"
+
+SQL_ULTIMA = """
+SELECT id, numero, hash_pdf, validacao
+FROM versao_curriculo
+WHERE vaga_id = %s
+ORDER BY numero DESC
+LIMIT 1
+"""
+
 SQL_HISTORICO = """
 SELECT id, numero, nivel::text, origem::text, hash_pdf, prompt_versao, modelo, caminho_pdf,
        validacao, paginas, criada_em, aprovada, enviada, agente, entregue_em
@@ -57,6 +67,14 @@ class NovaVersao:
 class RegistroVersao:
     id: int
     numero: int
+
+
+@dataclass(frozen=True, slots=True)
+class UltimaVersao:
+    id: int
+    numero: int
+    hash_pdf: bytes
+    validacao: Mapping[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +124,20 @@ def registrar_versao(conexao, versao: NovaVersao) -> RegistroVersao:
         )
         identificador, numero = cursor.fetchone()
     return RegistroVersao(id=identificador, numero=numero)
+
+
+def travar_versoes_da_vaga(conexao, vaga_id: int) -> None:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_TRAVAR, (vaga_id,))
+
+
+def ultima_versao(conexao, vaga_id: int) -> UltimaVersao | None:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_ULTIMA, (vaga_id,))
+        linha = cursor.fetchone()
+    if linha is None:
+        return None
+    return UltimaVersao(id=linha[0], numero=linha[1], hash_pdf=bytes(linha[2]), validacao=linha[3])
 
 
 def historico_da_vaga(conexao, vaga_id: int) -> list[VersaoHistorico]:

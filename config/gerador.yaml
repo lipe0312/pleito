@@ -136,6 +136,10 @@ laco:
       alfabeto: caractere fora do alfabeto permitido
       caractere_invisivel: caractere invisível no texto
 
+proposta:
+  marcas_de_latex: ['\', '^^']
+  prefixo_temporario: .proposta-
+
 corte:
   ordem:
     - remover_quarto_projeto
