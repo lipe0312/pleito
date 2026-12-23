@@ -52,7 +52,7 @@ sobre:
 autoelogio:
   expressoes:
     pt: [estudioso, estudiosa, apaixonado, apaixonada, paixão por, autodidata, esforçado, esforçada, comunicativo, comunicativa, entusiasta, vontade de aprender, sede de aprender, sede de conhecimento, facilidade para aprender, facilidade de aprendizado, disposto a aprender, disposta a aprender, gosto de aprender, busco aprender, sempre aprendendo, aprendo rápido, amo aprender, amo programar]
-    en: [studious, passionate, passion for, eager to learn, willing to learn, love to learn, love learning, quick learner, fast learner, always learning, thirst for knowledge, hardworking, hard working, self motivated, highly motivated, highly dedicated, enthusiast, enthusiastic, detail oriented, results driven, results oriented]
+    en: [studious, passionate, passion for, eager to learn, willing to learn, love to learn, love learning, quick learner, fast learner, always learning, thirst for knowledge, hardworking, hard working, self motivated, highly motivated, highly dedicated, enthusiast, enthusiastic, detail oriented, results driven, results oriented, as a team player, of a team player, and self taught]
   pessoais:
     pt: [jogador de equipe]
     en: [self taught, team player]
@@ -63,8 +63,8 @@ autoelogio:
     pt: [pessoa, profissional, desenvolvedor, desenvolvedora, engenheiro, engenheira, estudante, aluno, aluna, estagiário, estagiária, programador, programadora, analista, cientista]
     en: [developer, engineer, student, professional, person, programmer, intern, analyst, scientist, lead, undergraduate]
   autorreferencia:
-    pt: [sou, me considero, atuo como]
-    en: [i am, i'm, i consider myself, i work as]
+    pt: [sou, me considero, atuo como, contribuir como, sendo um, sendo uma]
+    en: [i am, i'm, i consider myself, i work as, contribute as]
   intensificadores:
     pt: [muito, bastante, extremamente, altamente, super]
     en: [very, highly, extremely, really, great, strong]

@@ -276,6 +276,12 @@ RECUSADAS = [
     "Self-taught in Python.",
     "Dedicated software engineer and tech lead.",
     "Estudante de Ciência da Computação dedicada e curiosa.",
+    "Sou: proativo.",
+    "Sou (muito) proativo.",
+    "Busco contribuir como profissional dedicado.",
+    "Quero crescer sendo um desenvolvedor proativo.",
+    "Known as a team player.",
+    "Backend developer and self-taught.",
 ]
 
 LEGITIMAS = [
@@ -291,6 +297,8 @@ LEGITIMAS = [
     "Modos de roteamento: estático, dinâmico.",
     "Perfil dinâmico do estudante com histórico.",
     "Desenvolvedor do painel dinâmico com filtros.",
+    "Migrei o sistema, sendo um serviço dedicado por domínio.",
+    "Sou desenvolvedor, com painel organizado por time.",
 ]
 
 BULLETS_TECNICOS = {

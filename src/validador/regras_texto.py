@@ -189,6 +189,8 @@ def achar_autoelogio(
             if inicios := ocorrencias(formas, list(sequencia)):
                 fim = formas[inicios[0] + len(sequencia) - 1].fim
                 anotar(termo, ao_redor(frase, formas[inicios[0]].inicio, fim, config))
+        for termo in gramatica.sobre_si(formas):
+            anotar(termo, frase)
         trechos = [t.strip() for t in SEPARADOR_DE_TRECHO.split(frase) if palavras(t)]
         for posicao, trecho in enumerate(trechos, 1):
             do_trecho = palavras(trecho)
