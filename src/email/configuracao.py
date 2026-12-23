@@ -82,7 +82,7 @@ def _teto_positivo(valor: object) -> int:
     return teto
 
 
-def _exigir_loopback(host: str) -> None:
+def exigir_loopback(host: str) -> None:
     try:
         endereco = ipaddress.ip_address(host)
     except ValueError as erro:
@@ -97,7 +97,7 @@ def configuracao_gmail(dados: dict | None = None) -> ConfiguracaoGmail:
     exigir_escopos_permitidos(escopos)
     keychain = bruto["keychain"]
     loopback = bruto["loopback"]
-    _exigir_loopback(str(loopback["host"]))
+    exigir_loopback(str(loopback["host"]))
     return ConfiguracaoGmail(
         caminho_cliente=RAIZ / bruto["cliente"],
         escopos=escopos,

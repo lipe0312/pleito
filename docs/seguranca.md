@@ -27,6 +27,7 @@ IA no desenvolvimento). Fluxos de requisição com os controles no caminho em `d
 | Dependência vulnerável | versões no `pyproject.toml`; alertas e correções automáticas do Dependabot (`.github/dependabot.yml`, pip semanal); `make auditoria` | repositório | ✅ alertas e correções ligados em 2026-11-06 (F0.3, #43; `gh api repos/lipe0312/pleito --jq .security_and_analysis` mostrou `dependabot_security_updates: enabled`); pypdf, certifi e setuptools com vulnerabilidade na primeira rodada do `make auditoria` (2026-11), item novo; `make auditoria` é F0.2 (#14) |
 | Email enviado a terceiro ou apagado | cliente só lista, lê, rotula e arquiva; envio só no módulo de resumo e só para `PLEITO_EMAIL_DESTINO`; teste de arquitetura | Gmail | ✅ leitura; envio é F1.5 (#15) |
 | Token do Gmail roubado do disco | refresh token só no Keychain pelo `/usr/bin/security`; nunca em arquivo nem log | Mac | ✅ |
+| Evento na agenda com convidado, em agenda alheia ou forjado por email | token próprio só com `calendar.events`; trava no cliente HTTP (`src/calendar/trava.py`) que só deixa sair POST para o token e para `primary/events`, com `sendUpdates=none` e lista fechada de campos (sem `attendees`, `conferenceData` nem anexo); só entrevista autenticada, fora de fila, com data futura; um clique por evento, conferido de novo no servidor; título e descrição sem HTML nem link; simulação por padrão | Calendar | ✅ código (F8.1, #33); uso real é M12 |
 | Interceptação do OAuth | PKCE S256, `state` de 32 bytes, loopback em `127.0.0.1` com porta efêmera, escopo conferido na volta | Gmail | ✅ |
 | Email falso muda etapa | remetente por domínio exato, `dmarc=pass`, limiar de confiança, transição permitida, RLS recusa evento não autenticado com confiança máxima | email + banco | ✅ |
 | Prompt injection em vaga ou email | LLM sem ferramenta, `store: false`, saída JSON com schema estrito e chaves duplicadas recusadas, texto externo como dado | LLM | ✅ roteador; uso real a partir de F3.1 |
@@ -54,6 +55,7 @@ flowchart LR
   end
   S -- "GET com allowlist e robots.txt" --> F["fontes de vaga"]
   S -- "OAuth gmail.modify" --> G["Gmail API"]
+  P -- "OAuth calendar.events, só POST em primary" --> CAL["Google Calendar API"]
   S -- "JSON com schema, sem ferramenta" --> O["OpenAI Responses"]
   S -- "dry_run, para antes do envio" --> A["Greenhouse e Ashby"]
   P --- B
@@ -76,7 +78,7 @@ do OAuth vive só durante a autorização.
 | Senhas do banco por papel | `.env` | git, log | testes padrão; `make testes-banco` fica pulado |
 | Token do submit real | `.env` só durante a execução autorizada (M4) | qualquer arquivo depois do envio | egress inteiro em `dry_run` |
 | Chave do backup | Keychain (FM.2) | arquivo | backup não roda |
-| Escopo do Calendar | token no Keychain (M12) | arquivo | F8.1 inteiro nos testes |
+| Refresh token do Calendar | Keychain, serviço `pleito-calendar`, separado do Gmail (M12) | arquivo, log, preview | F8.1 inteiro nos testes e a tela em simulação |
 
 Regra de evolução: **nenhum item de código depende de credencial para ficar pronto**. Os
 critérios são provados offline; o uso real vira item manual com "pronto quando".

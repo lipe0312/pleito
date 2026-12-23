@@ -104,6 +104,17 @@ Gradiente, glassmorphism, emoji como ícone, sombra pesada, texto centralizado e
 - O `htmx-config` vem de `config/painel.yaml` (`htmx`) e deixa o HTMX trocar o cartão nas
   respostas 404, 409 e 422 do formulário.
 
+## Entrevistas (implementado no F8.1)
+
+- **Rotas:** `/entrevistas` e `POST /entrevistas/<id>/calendar`; textos em `config/calendar.yaml` (`tela`).
+- **Próximas entrevistas:** por data. A linha mostra quando, fuso, avisos de fuso e duração presumidos, e
+  o título e a descrição exatos que iriam para a agenda, tudo antes do botão.
+- **Botão:** um por linha, com o efeito escrito acima. Em simulação ele diz "Simular evento".
+- **Confira no email:** entrevista sem data segura, não autenticada, em fila ou no passado aparece com o
+  motivo e sem botão.
+- **Resposta do clique:** troca a linha pelo resultado em `role="status"`. "Pode ter sido criado" fica em
+  atenção, com "Tentar de novo".
+
 ## Preview (implementado no F1.6)
 
 `make painel-ficticio` sobe o painel em 127.0.0.1 com `tests/fixtures/painel_ficticio.yaml`, sem
