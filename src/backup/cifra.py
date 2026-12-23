@@ -25,8 +25,12 @@ def senha_da_cifra(chave: str) -> str:
     return _derivar(chave, b"cifra").hex()
 
 
+def chave_do_selo(chave: str) -> bytes:
+    return _derivar(chave, b"selo")
+
+
 def novo_selo(chave: str) -> hmac.HMAC:
-    return hmac.new(_derivar(chave, b"selo"), digestmod=hashlib.sha256)
+    return hmac.new(chave_do_selo(chave), digestmod=hashlib.sha256)
 
 
 def cabecalho(iteracoes: int) -> bytes:

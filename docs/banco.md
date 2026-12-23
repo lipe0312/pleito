@@ -355,8 +355,10 @@ e rename), com permissão 600 numa pasta 700. Caminhos, container e textos em
 make backup-chave
 ```
 
-Cria uma chave aleatória no Keychain (serviço `pleito-backup`, conta `chave`) e se recusa a
-sobrescrever uma existente. A chave não vai para arquivo, log nem argumento de processo.
+Cria uma chave aleatória no Keychain (serviço `pleito-backup`, conta `chave`). Recusa se já
+existir uma chave e também se já houver backup em `dados/backup/`: chave nova não abre backup
+antigo. Se a chave se perdeu, mova os arquivos para outra pasta antes. A chave não vai para
+arquivo, log nem argumento de processo.
 
 **Sem a chave, o backup não volta.** Se o disco morrer, o Keychain vai junto. Logo depois de
 criar, abra o app Acesso às Chaves, procure `pleito-backup`, mostre a senha e guarde uma cópia
@@ -367,7 +369,10 @@ pergunta o valor sem deixá-lo no histórico:
 security add-generic-password -s pleito-backup -a chave -w
 ```
 
-### Conferir que o backup volta
+### Testar o backup (não recupera o banco pleito)
+
+O comando abaixo só prova que o arquivo volta. Ele não recupera nem altera o banco `pleito`, e
+recuperar esse banco a partir de um backup ainda não tem comando.
 
 ```bash
 make backup-restaurar
@@ -377,17 +382,21 @@ make backup-restaurar ARGS="--arquivo dados/backup/pleito-20300101-081500.dump.e
 Sem `--arquivo`, usa o backup íntegro mais recente. Cria um banco descartável
 `pleito_restauracao_<hex>`, restaura, mostra o total de linhas por tabela e apaga o banco. O
 comando recusa o banco `pleito` e qualquer nome fora desse padrão, e só apaga o que ele mesmo
-criou. Recuperar o banco `pleito` a partir de um backup ainda não tem comando. Num cluster novo,
-rode `make banco` e `make migrar` antes, porque os papéis não entram no dump.
+criou. SIGTERM e SIGHUP durante o teste também apagam o banco
+descartável; um `kill -9` ou o Mac desligando no meio pode deixar um `pleito_restauracao_<hex>`
+com cópia dos dados, que você apaga pelo pgAdmin. Num cluster
+novo, rode `make banco` e `make migrar` antes, porque os papéis não entram no dump.
 
 ### Retenção
 
 `retencao_dias.backup` em `config/limites.yaml` (-1 guarda tudo). A idade vem do nome do
-arquivo. Só é apagado arquivo comum com o nome exato do padrão, direto em `dados/backup/`;
-symlink, subpasta e outros nomes ficam. O backup íntegro mais recente nunca é apagado, sem
-nenhum íntegro nada é apagado, e backup que falhou não apaga nada.
+arquivo. Só é apagado arquivo comum com o nome exato do padrão, direto em `dados/backup/`, cujo
+selo confere com a chave atual; symlink, subpasta e outros nomes ficam. Vencido corrompido ou
+de outra chave também fica, e sai à mão. O backup íntegro mais recente nunca é apagado, e
+backup que falhou não apaga nada.
 
-A cópia para fora do Mac é manual.
+Os backups ficam só neste Mac. Copie `dados/backup/` para outro lugar e guarde a chave separada
+dos arquivos. Sem essa cópia, um disco morto leva tudo.
 
 ## Desligar
 

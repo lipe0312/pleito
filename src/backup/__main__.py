@@ -31,7 +31,7 @@ def _restaurar(
         raise ErroBackup(cfg.texto("sem_tabelas", arquivo=arquivo.name))
     for tabela, total in tabelas:
         print(cfg.texto("linha", tabela=tabela, total=total))
-    print(cfg.texto("restaurado", arquivo=arquivo.name))
+    print(cfg.texto("restaurado", arquivo=arquivo.name, real=cfg.banco))
 
 
 def principal(

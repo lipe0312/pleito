@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import hmac
 import os
+import signal
 import stat
 import subprocess
 from datetime import datetime, timedelta
@@ -13,6 +16,7 @@ from src.agendamento.configuracao import agendamento_do_config
 from src.backup.__main__ import principal
 from src.backup.arquivos import aplicar_retencao, nome_do_backup
 from src.backup.chave import criar_chave
+from src.backup.cifra import chave_do_selo, senha_da_cifra
 from src.backup.configuracao import ErroBackup, configuracao_backup
 from src.backup.gravacao import gerar_backup
 from src.backup.restauracao import banco_restaurado
@@ -31,6 +35,11 @@ shift 6
 programa="$1"
 shift
 printf '%s %s\\n' "$programa" "$*" >> "$estado/chamadas"
+avisar() {{
+  [ -e "$estado/sinal_$programa" ] || return 0
+  kill -s "$(cat "$estado/sinal_$programa")" "$PPID"
+  sleep 0.5
+}}
 codigo="$(cat "$estado/codigo_$programa" 2>/dev/null || echo 0)"
 case "$programa" in
   pg_dump)
@@ -39,15 +48,18 @@ case "$programa" in
   createdb)
     nome="${{@: -1}}"
     [ -e "$estado/bancos/$nome" ] && exit 1
-    : > "$estado/bancos/$nome" ;;
+    : > "$estado/bancos/$nome"
+    avisar ;;
   pg_restore)
     for argumento; do
       case "$argumento" in --dbname=*) nome="${{argumento#--dbname=}}" ;; esac
     done
-    cat > "$estado/restaurado" ;;
+    cat > "$estado/restaurado"
+    avisar ;;
   psql) cat "$estado/linhas" ;;
   dropdb)
     nome="${{@: -1}}"
+    avisar
     rm -f "$estado/bancos/$nome" ;;
 esac
 exit "$codigo"
@@ -161,13 +173,13 @@ def test_arquivo_so_ganha_o_nome_final_depois_do_fsync(cfg, monkeypatch):
 
 @pytest.mark.parametrize("falha", ["pg_dump", "openssl"])
 def test_falha_no_backup_nao_deixa_arquivo_nem_apaga_os_antigos(cfg, estado, falha):
-    velho = antigo(cfg, 90)
+    velhos = {antigo(cfg, 90).name, antigo(cfg, 60).name}
     if falha == "pg_dump":
         (estado / "codigo_pg_dump").write_text("1")
     else:
         cfg = dataclasses.replace(cfg, openssl="/usr/bin/false")
     assert principal([], cfg, KeychainFalso().keychain, AGORA) != 0
-    assert nomes(cfg) == {velho.name}
+    assert nomes(cfg) == velhos
 
 
 def test_nome_repetido_nao_sobrescreve(cfg):
@@ -255,9 +267,17 @@ def test_chave_nunca_vai_para_argumento_ambiente_arquivo_ou_saida(
 
 
 def _segredos_derivados(chave: str) -> list[str]:
-    from src.backup.cifra import senha_da_cifra
+    return [senha_da_cifra(chave), chave_do_selo(chave).hex()]
 
-    return [senha_da_cifra(chave)]
+
+def test_selo_usa_chave_propria_diferente_da_cifra(cfg):
+    dados = gerar_backup(cfg, CHAVE, AGORA).read_bytes()
+    corpo, selo = dados[:-32], dados[-32:]
+    cifra = senha_da_cifra(CHAVE)
+    assert chave_do_selo(CHAVE).hex() != cifra
+    assert hmac.new(chave_do_selo(CHAVE), corpo, hashlib.sha256).digest() == selo
+    for outra in (CHAVE.encode(), cifra.encode(), bytes.fromhex(cifra)):
+        assert hmac.new(outra, corpo, hashlib.sha256).digest() != selo
 
 
 def test_sem_chave_o_backup_falha_e_nao_grava_nem_apaga(cfg, capsys):
@@ -290,6 +310,22 @@ def test_criar_chave_nao_grava_se_o_keychain_falhar_na_leitura(cfg):
     assert falso.gravados == []
 
 
+def test_criar_chave_recusa_quando_ja_existe_backup(cfg, capsys):
+    antigo(cfg, 10)
+    falso = KeychainFalso(valor=None)
+    assert principal(["criar-chave"], cfg, falso.keychain, AGORA) != 0
+    assert falso.gravados == []
+    assert "gerenciador de senhas" in capsys.readouterr().err
+
+
+def test_criar_chave_ignora_arquivo_que_nao_e_backup(cfg):
+    cfg.diretorio.mkdir()
+    (cfg.diretorio / "notas.txt").write_text("ficticio")
+    falso = KeychainFalso(valor=None)
+    assert principal(["criar-chave"], cfg, falso.keychain, AGORA) == 0
+    assert len(falso.gravados) == 1
+
+
 def test_retencao_apaga_os_mais_antigos_que_o_prazo(cfg):
     velho = antigo(cfg, 31)
     recente = antigo(cfg, 29)
@@ -300,6 +336,7 @@ def test_retencao_apaga_os_mais_antigos_que_o_prazo(cfg):
 
 def test_retencao_so_apaga_o_nome_exato_dentro_do_diretorio(cfg, tmp_path):
     atual = antigo(cfg, 0)
+    valido = atual.read_bytes()
     exato = nome_do_backup(cfg, AGORA - timedelta(days=90))
     intrusos = [
         exato + ".bak",
@@ -312,26 +349,26 @@ def test_retencao_so_apaga_o_nome_exato_dentro_do_diretorio(cfg, tmp_path):
         "notas.txt",
     ]
     for nome in intrusos:
-        (cfg.diretorio / nome).write_bytes(b"ficticio")
+        (cfg.diretorio / nome).write_bytes(valido)
     (cfg.diretorio / "sub").mkdir()
     dentro = cfg.diretorio / "sub" / exato
-    dentro.write_bytes(b"ficticio")
+    dentro.write_bytes(valido)
     fora = tmp_path / exato
-    fora.write_bytes(b"ficticio")
+    fora.write_bytes(valido)
     assert aplicar_retencao(cfg, CHAVE, AGORA) == []
     assert nomes(cfg) == {atual.name, "sub", *intrusos}
     assert dentro.exists() and fora.exists()
 
 
 def test_retencao_nao_segue_nem_apaga_symlink(cfg, tmp_path):
-    antigo(cfg, 0)
+    valido = antigo(cfg, 0).read_bytes()
     alvo = tmp_path / "alvo-fora"
-    alvo.write_bytes(b"ficticio")
+    alvo.write_bytes(valido)
     atalho = cfg.diretorio / nome_do_backup(cfg, AGORA - timedelta(days=90))
     atalho.symlink_to(alvo)
     assert aplicar_retencao(cfg, CHAVE, AGORA) == []
     assert atalho.is_symlink()
-    assert alvo.read_bytes() == b"ficticio"
+    assert alvo.read_bytes() == valido
 
 
 def test_diretorio_que_e_symlink_e_recusado(cfg, tmp_path):
@@ -351,8 +388,18 @@ def test_retencao_nunca_apaga_o_mais_recente_valido(cfg):
     mais_velho = antigo(cfg, 200)
     ultimo_bom = antigo(cfg, 100)
     estragado = antigo(cfg, 50, b"arquivo estragado")
-    assert set(aplicar_retencao(cfg, CHAVE, AGORA)) == {mais_velho.name, estragado.name}
-    assert nomes(cfg) == {ultimo_bom.name}
+    assert aplicar_retencao(cfg, CHAVE, AGORA) == [mais_velho.name]
+    assert nomes(cfg) == {ultimo_bom.name, estragado.name}
+
+
+def test_retencao_nao_apaga_vencido_de_outra_chave_nem_corrompido(cfg):
+    de_outra = gerar_backup(cfg, OUTRA_CHAVE, AGORA - timedelta(days=300))
+    corrompido = antigo(cfg, 200)
+    corrompido.write_bytes(corrompido.read_bytes()[:-1])
+    vencido = antigo(cfg, 100)
+    atual = antigo(cfg, 0)
+    assert aplicar_retencao(cfg, CHAVE, AGORA) == [vencido.name]
+    assert nomes(cfg) == {de_outra.name, corrompido.name, atual.name}
 
 
 def test_retencao_sem_nenhum_valido_nao_apaga_nada(cfg):
@@ -441,6 +488,60 @@ def test_comando_restaurar_usa_o_ultimo_backup_integro_e_mostra_as_linhas(cfg, c
     saida = capsys.readouterr().out
     assert bom.name in saida
     assert "pleito.vaga: 3" in saida
+
+
+def test_textos_dizem_o_limite_do_backup_e_do_teste(cfg, capsys):
+    falso = KeychainFalso().keychain
+    assert principal([], cfg, falso, AGORA) == 0
+    assert "só neste Mac" in capsys.readouterr().out
+    assert principal(["restaurar"], cfg, falso, AGORA) == 0
+    assert f"O banco {cfg.banco} não foi tocado" in capsys.readouterr().out
+
+
+@pytest.fixture
+def sentinelas():
+    recebidos: list[int] = []
+    anteriores = {
+        sinal: signal.signal(sinal, lambda numero, _quadro: recebidos.append(numero))
+        for sinal in (signal.SIGTERM, signal.SIGHUP)
+    }
+    yield {sinal: signal.getsignal(sinal) for sinal in anteriores}
+    for sinal, anterior in anteriores.items():
+        signal.signal(sinal, anterior)
+
+
+def tratadores() -> dict:
+    return {sinal: signal.getsignal(sinal) for sinal in (signal.SIGTERM, signal.SIGHUP)}
+
+
+@pytest.mark.parametrize("sinal", [signal.SIGTERM, signal.SIGHUP], ids=["term", "hup"])
+def test_sinal_com_o_banco_restaurado_apaga_o_banco(cfg, estado, sentinelas, sinal):
+    arquivo = gerar_backup(cfg, CHAVE, AGORA)
+    with pytest.raises(ErroBackup), banco_restaurado(cfg, arquivo, CHAVE):
+        signal.raise_signal(sinal)
+        pytest.fail("seguiu depois do sinal")
+    assert list((estado / "bancos").iterdir()) == []
+    assert tratadores() == sentinelas
+
+
+@pytest.mark.parametrize("programa", ["createdb", "pg_restore", "dropdb"])
+@pytest.mark.parametrize("sinal", ["TERM", "HUP"])
+def test_sinal_em_qualquer_etapa_nao_deixa_banco_para_tras(
+    cfg, estado, sentinelas, programa, sinal
+):
+    arquivo = gerar_backup(cfg, CHAVE, AGORA)
+    (estado / f"sinal_{programa}").write_text(sinal)
+    with pytest.raises(ErroBackup), banco_restaurado(cfg, arquivo, CHAVE):
+        pass
+    assert list((estado / "bancos").iterdir()) == []
+    assert tratadores() == sentinelas
+
+
+def test_restauracao_sem_sinal_devolve_os_tratadores(cfg, sentinelas):
+    arquivo = gerar_backup(cfg, CHAVE, AGORA)
+    with banco_restaurado(cfg, arquivo, CHAVE):
+        assert tratadores() != sentinelas
+    assert tratadores() == sentinelas
 
 
 def test_comando_restaurar_sem_tabelas_falha(cfg, estado):

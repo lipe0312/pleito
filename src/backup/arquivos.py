@@ -52,16 +52,17 @@ def _integro(caminho: Path, chave: str) -> bool:
     return True
 
 
-def _primeiro_integro(
-    cfg: ConfiguracaoBackup, backups: list[tuple[datetime, str]], chave: str
-) -> str | None:
-    return next((nome for _, nome in backups if _integro(cfg.diretorio / nome, chave)), None)
+def ha_backups(cfg: ConfiguracaoBackup) -> bool:
+    if not cfg.diretorio.is_dir():
+        return False
+    return any(momento_do_nome(cfg, item.name) for item in cfg.diretorio.iterdir())
 
 
 def mais_recente_integro(cfg: ConfiguracaoBackup, chave: str) -> Path | None:
     descritor = abrir_diretorio(cfg)
     try:
-        nome = _primeiro_integro(cfg, _listar(cfg, descritor), chave)
+        backups = _listar(cfg, descritor)
+        nome = next((n for _, n in backups if _integro(cfg.diretorio / n, chave)), None)
     finally:
         os.close(descritor)
     return cfg.diretorio / nome if nome else None
@@ -73,11 +74,12 @@ def aplicar_retencao(cfg: ConfiguracaoBackup, chave: str, agora: datetime) -> li
     corte = agora - timedelta(days=cfg.retencao_dias)
     descritor = abrir_diretorio(cfg)
     try:
-        backups = _listar(cfg, descritor)
-        preservado = _primeiro_integro(cfg, backups, chave)
-        if preservado is None:
-            return []
-        vencidos = [nome for momento, nome in backups if momento < corte and nome != preservado]
+        integros = [
+            (momento, nome)
+            for momento, nome in _listar(cfg, descritor)
+            if _integro(cfg.diretorio / nome, chave)
+        ]
+        vencidos = [nome for momento, nome in integros[1:] if momento < corte]
         for nome in vencidos:
             os.unlink(nome, dir_fd=descritor)
     finally:

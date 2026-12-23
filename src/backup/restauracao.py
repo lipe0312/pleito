@@ -11,6 +11,7 @@ from typing import BinaryIO
 from src.backup.cifra import BLOCO, SeloInvalido, abrir_openssl, conferir_selo
 from src.backup.configuracao import ConfiguracaoBackup, ErroBackup
 from src.backup.processos import comando_no_container, encerrar
+from src.backup.sinais import sinais_como_excecao
 
 BYTES_DO_SUFIXO = 6
 NOME_SEGURO = re.compile(r"[a-z0-9_]+")
@@ -42,7 +43,12 @@ def exigir_descartavel(cfg: ConfiguracaoBackup, nome: str) -> None:
 
 def _rodar(cfg: ConfiguracaoBackup, falha: str, nome: str, comando: list[str], entrada="") -> str:
     resultado = subprocess.run(
-        comando, input=entrada, stdout=subprocess.PIPE, text=True, check=False
+        comando,
+        input=entrada,
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+        start_new_session=True,
     )
     if resultado.returncode != 0:
         raise ErroBackup(cfg.texto(falha, banco=nome))
@@ -132,9 +138,13 @@ def banco_restaurado(
             trecho = conferir_selo(origem, chave)
         except SeloInvalido as erro:
             raise ErroBackup(cfg.texto("adulterado", arquivo=arquivo.name)) from erro
-        criar_banco(cfg, nome)
-        try:
-            _restaurar(cfg, chave, origem, trecho, nome)
-            yield nome
-        finally:
-            apagar_banco(cfg, nome)
+        with sinais_como_excecao(cfg) as interrupcao:
+            criar_banco(cfg, nome)
+            try:
+                interrupcao.liberar()
+                _restaurar(cfg, chave, origem, trecho, nome)
+                yield nome
+            finally:
+                interrupcao.adiar()
+                apagar_banco(cfg, nome)
+            interrupcao.liberar()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import secrets
 
+from src.backup.arquivos import ha_backups
 from src.backup.configuracao import ConfiguracaoBackup, ErroBackup
 from src.email.keychain import ErroKeychain, Keychain, TokenAusente
 
@@ -29,6 +30,9 @@ def criar_chave(cfg: ConfiguracaoBackup, keychain: Keychain) -> None:
         try:
             keychain.ler()
         except TokenAusente:
+            if ha_backups(cfg):
+                caminho = cfg.relativo(cfg.diretorio)
+                raise ErroBackup(cfg.texto("chave_com_backups", caminho=caminho)) from None
             keychain.gravar(secrets.token_urlsafe(BYTES_DA_CHAVE))
             return
     except ErroKeychain as erro:
