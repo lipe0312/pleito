@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.conteudo.modelo import Inventario
+from src.padroes.configuracao import ConfiguracaoPadroes, configuracao_padroes
 from src.validador import niveis
 from src.validador.analise import ContextoConteudo
 from src.validador.banco import BancoTecnologias
@@ -12,6 +13,7 @@ from src.validador.conteudo import validar_conteudo
 from src.validador.latex import validar_latex
 from src.validador.layout import validar_layout
 from src.validador.paginas import texto_do_pdf, validar_paginas
+from src.validador.regras_texto import achar_autoelogio
 from src.validador.resultado import CurriculoInvalido, Regra, Resultado, Violacao
 from src.validador.tecnologias import validar_tecnologias, validar_tecnologias_no_texto
 
@@ -26,6 +28,7 @@ def validar_fonte(
     config: ConfiguracaoValidador | None = None,
     *,
     banco: BancoTecnologias | None = None,
+    padroes: ConfiguracaoPadroes | None = None,
 ) -> Resultado:
     config = config or configuracao_validador()
     violacoes: list[Violacao] = []
@@ -34,6 +37,7 @@ def validar_fonte(
     violacoes += validar_alfabeto(tex, config)
     violacoes += validar_travessao(tex, config)
     violacoes += validar_tecnologias(tex, inventario, config, banco)
+    violacoes += achar_autoelogio(tex, config, padroes or configuracao_padroes())
     return _resultado(violacoes, config)
 
 
@@ -44,9 +48,10 @@ def validar_arquivos(
     pdf: Path | None = None,
     *,
     banco: BancoTecnologias | None = None,
+    padroes: ConfiguracaoPadroes | None = None,
 ) -> Resultado:
     config = config or configuracao_validador()
-    violacoes = list(validar_fonte(tex, inventario, config, banco=banco).violacoes)
+    violacoes = list(validar_fonte(tex, inventario, config, banco=banco, padroes=padroes).violacoes)
     if pdf is None:
         violacoes.append(Violacao(Regra.PAGINAS, "pdf ausente, paginas nao conferidas"))
     else:
@@ -75,6 +80,7 @@ def validar_curriculo(
             config,
             pdf,
             banco=contexto.banco,
+            padroes=contexto.padroes,
         ).violacoes
     )
     violacoes += validar_conteudo(tex, inventario, contexto, config)

@@ -25,6 +25,11 @@ from src.validador.regras_fidelidade import (
     validar_pontuacao,
     validar_senioridade,
 )
+from src.validador.regras_texto import (
+    validar_ancora_do_sobre,
+    validar_autoelogio,
+    validar_proporcao,
+)
 from src.validador.resultado import Violacao
 
 FuncaoDeRegra = Callable[[Analise, ConfiguracaoValidador], list[Violacao]]
@@ -43,6 +48,9 @@ REGRAS: tuple[FuncaoDeRegra, ...] = (
     validar_idioma,
     validar_pontuacao,
     validar_senioridade,
+    validar_autoelogio,
+    validar_ancora_do_sobre,
+    validar_proporcao,
 )
 
 __all__ = ["REGRAS", "Analise", "ContextoConteudo", "Vaga", "analisar", "validar_conteudo"]

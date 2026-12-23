@@ -131,6 +131,7 @@ laco:
       V19: texto fora do idioma pedido
       V20: pontuação fora do padrão
       V21: senioridade inflada sem base nos blocos
+      V23: autoelogio no lugar de fato, troque o adjetivo pelo que foi construído
       travessao: travessão no texto
       alfabeto: caractere fora do alfabeto permitido
       caractere_invisivel: caractere invisível no texto

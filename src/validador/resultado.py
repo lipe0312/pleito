@@ -33,6 +33,9 @@ class Regra(StrEnum):
     IDIOMA = "idioma"
     PONTUACAO = "pontuacao"
     SENIORIDADE = "senioridade"
+    AUTOELOGIO = "autoelogio"
+    SOBRE_SEM_ANCORA = "sobre_sem_ancora"
+    PROPORCAO = "proporcao"
     COMPILACAO = "compilacao"
     CAIXA_ESTOURADA = "caixa_estourada"
     TITULO_E_DATA = "titulo_e_data"
@@ -75,6 +78,9 @@ CODIGOS = {
     Regra.IDIOMA: "V19",
     Regra.PONTUACAO: "V20",
     Regra.SENIORIDADE: "V21",
+    Regra.AUTOELOGIO: "V23",
+    Regra.SOBRE_SEM_ANCORA: "V24",
+    Regra.PROPORCAO: "V25",
 }
 
 
