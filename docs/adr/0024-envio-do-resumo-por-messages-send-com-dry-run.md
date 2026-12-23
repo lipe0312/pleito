@@ -39,3 +39,7 @@ porta para mandar email a outra pessoa e sem dar capacidade de envio ao cliente 
   (`.send(`, `"/send"`), mas não pega rota montada por concatenação de pedaços
   (`"/se" + "nd"`), `getattr(cliente, nome)` nem nome vindo de config. Esses casos dependem da
   revisão do `guarda-seguranca` em todo PR
+
+## Nota posterior
+A contagem de vagas agora é lida do banco pelo papel da aplicação e `--prontas` deixou de existir.
+O assunto mantém o começo fixo e ganha a contagem do dia. A decisão de envio não mudou.

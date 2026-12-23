@@ -33,7 +33,7 @@ Consolida a secao 10 do plano e amarra cada ameaca ao ponto do codigo que a cont
 | A13 | painel exposto na rede | bind em 127.0.0.1, banco e pgAdmin idem | `docker-compose.yml` |
 | A14 | auditoria apagada para esconder acao | `auditoria` aceita apenas INSERT para os papeis de aplicacao | `db/policies/0001` |
 | A15 | custo de LLM fugindo do controle | orcamento diario com corte, tiering, registro em `uso_llm` | `config/limites.yaml` |
-| A16 | vaga com instrucao faz o agente pessoal aprovar ou enviar | nao existe ferramenta de envio nem de aprovacao; o chat so grava pedido reversivel, confirmado no painel; papel do agente sem INSERT em `aprovacao` | ADR 0027, F5.4, F5.9 (pendente) |
+| A16 | vaga com instrucao faz o agente pessoal aprovar ou enviar | nao existe ferramenta de envio nem de aprovacao; o chat so grava pedido reversivel, confirmado no painel; papel do agente sem INSERT em `aprovacao` nem UPDATE em tabela alguma, e versao dele recusada em vaga ja aprovada | ADR 0027, `db/policies/0009`, `db/migrations/0007`, F5.9 (pendente) |
 | A17 | agente inventa experiencia ou tecnologia | mesma conferencia de ids, inventario e validador do gerador, no servidor | ADR 0027, F5.5, F5.7 (pendente) |
 | A18 | servidor MCP exposto usado por terceiro | desligado por padrao, credencial por agente no Keychain, limite de chamadas, painel e banco fora do tunel | ADR 0028, F5.10 (pendente) |
 | A19 | dado pessoal vai para o provedor do agente | contato e email fora de toda resposta, perfil remoto sem PDF, teste que varre as respostas | `docs/agentes-mcp.md`, F5.6 (pendente) |

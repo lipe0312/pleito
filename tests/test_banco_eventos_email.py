@@ -409,7 +409,7 @@ def _candidatura(banco, vaga_id: int, plataforma: str) -> None:
             INSERT INTO pleito.versao_curriculo (
                 vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas
             )
-            VALUES (%s, 'backend', 'pt', 'x.tex', 'x.pdf', %s, 1)
+            VALUES (%s, 'backend_arquitetura', 'pt', 'x.tex', 'x.pdf', %s, 1)
             RETURNING id
             """,
             (vaga_id, hashlib.sha256(b"pdf").digest()),

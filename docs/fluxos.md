@@ -130,7 +130,7 @@ flowchart TD
 
 ### U6. Rodada semanal com agente pessoal
 
-⏳ F4.10, F5.4 a F5.9 no Claude local, F5.10 no Muse, F5.11 no ChatGPT · 👤 M13 a M15.
+✅ F4.10 · ⏳ F5.4 a F5.9 no Claude local, F5.10 no Muse, F5.11 no ChatGPT · 👤 M13 a M15.
 
 O Mac coleta e filtra todo dia sem IA. Uma vez por semana o agente abre a rodada pelo MCP, propõe um
 currículo por vaga boa e manda ao Filipe as vagas e o que mudou. A resposta no chat vira pedido, confirmado no painel. Diagrama,
@@ -242,6 +242,41 @@ sequenceDiagram
     C->>C: normaliza e deduplica por hash, fonte e empresa
     C->>DB: INSERT vagas e empresas, só parâmetros
   end
+```
+
+### R4a. Rodada diária de coleta e triagem (`make descobrir`) ✅ F4.10, 👤 M3
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant L as launchd e executor
+  participant R as src/triagem/rotina.py
+  participant F as fontes de rodada_diaria.fontes
+  participant DB as Postgres papel pleito_app
+  L->>R: make descobrir no horário descoberta
+  R->>DB: sistema_ativo ligado?
+  alt desligado
+    R-->>L: pulada, sistema desligado, sem requisição nem escrita
+  end
+  loop cada fonte
+    R->>R: termos coletáveis e frequência liberada
+    alt recusada ou cedo demais
+      R-->>R: nenhuma requisição, entra no relatório
+    else liberada
+      R->>F: coleta como em R4
+      R->>DB: INSERT das vagas novas e commit da fonte
+    end
+  end
+  R->>F: complemento: boards públicos para vaga de alerta sem descrição
+  R->>DB: UPDATE da descrição e auditoria
+  R->>R: lê o inventário de dados/conteudo
+  R->>DB: funil: duplicata, filtros e pré-nota sobre as vagas pendentes
+  alt tier ligado
+    R->>R: pontuação final pelo roteador (R5)
+  else
+    R-->>R: vagas ficam triada com pré-nota, nenhuma chamada ao roteador
+  end
+  R-->>L: relatório por fonte
 ```
 
 ### R4b. Alertas de vaga do LinkedIn por email (`make coletar-alertas`) ✅ F4.3

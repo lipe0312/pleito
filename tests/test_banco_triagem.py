@@ -2,10 +2,22 @@ from __future__ import annotations
 
 import uuid
 
+import httpx
 import pytest
+import respx
 from apoio_geracao import modelos_com_tier
+from apoio_rotina import (
+    AGORA,
+    URL_GREENHOUSE,
+    RoteadorIntocavel,
+    aplicar,
+    configuracao,
+    robots,
+    vaga_greenhouse,
+)
 from apoio_triagem import DESCRICAO_BOA, HOJE, inventario, texto_resposta
 
+from src.coletor.alertas_coleta import DestinoNoBanco
 from src.coletor.contratos import ModeloTrabalho, Senioridade, VagaBruta
 from src.coletor.repositorio import gravar_vagas
 from src.db.conexao import conectar
@@ -17,6 +29,8 @@ from src.triagem.repositorio import (
     contar_descartes_por_motivo,
     listar_descartes,
 )
+from src.triagem.rotina import rodar
+from tests.apoio_ats import sem_espera
 
 ATAQUE = "'; DROP TABLE vaga; --"
 
@@ -241,3 +255,63 @@ def test_papel_da_aplicacao_nao_descarta_vaga_ja_pontuada(banco, lote):
 
     with conectar("app") as conexao, pytest.raises(TransicaoRecusada):
         RepositorioPostgres(conexao, ids).descartar(ids[0], Motivo.PRE_NOTA.value)
+
+
+def test_rotina_leva_a_vaga_bruta_ate_triada_sem_duplicar_na_segunda_rodada(
+    banco, lote, monkeypatch, tmp_path
+):
+    board = f"teste{lote}"
+    links = [f"https://boards.greenhouse.io/{board}/jobs/{n}?gh_jid={n}" for n in (1, 2)]
+    payload = {
+        "jobs": [
+            vaga_greenhouse(f"teste-{lote}-1", "Estagio em Backend", links[0]),
+            vaga_greenhouse(f"teste-{lote}-2", f"Estagio em Backend {ATAQUE}", links[1]),
+        ]
+    }
+    aplicar(monkeypatch, configuracao(["greenhouse"], boards=[board]))
+    sem_espera(monkeypatch)
+
+    def meus_ids() -> list[int]:
+        with banco.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM pleito.vaga WHERE id_externo LIKE %s ORDER BY id",
+                (f"teste-{lote}%",),
+            )
+            ids = [linha[0] for linha in cursor.fetchall()]
+        banco.commit()
+        return ids
+
+    def uma_rodada():
+        with conectar("app") as conexao:
+            return rodar(
+                destino=DestinoNoBanco(conexao),
+                criar_repositorio=lambda: RepositorioPostgres(conexao, meus_ids()),
+                ler_inventario_atual=inventario,
+                roteador=RoteadorIntocavel(habilitado=False),
+                dados=tmp_path,
+                agora=AGORA,
+                verificar_ativo=lambda: None,
+                cliente=httpx.Client(),
+            )
+
+    with respx.mock() as mock:
+        robots(mock, "boards-api.greenhouse.io")
+        mock.get(URL_GREENHOUSE.format(board=board)).respond(200, json=payload)
+        primeira = uma_rodada()
+        segunda = uma_rodada()
+
+    assert (primeira.coletas[0].novas, primeira.funil.triadas) == (2, 2)
+    assert (segunda.coletas[0].novas, segunda.coletas[0].repetidas) == (0, 2)
+    assert segunda.funil.recebidas == 0
+    ids = meus_ids()
+    assert len(ids) == 2
+    for vaga_id in ids:
+        estado, nota, motivo = _estado(banco, vaga_id)
+        assert (estado, motivo) == ("triada", None) and nota >= 70
+    with banco.cursor() as cursor:
+        cursor.execute(
+            "SELECT f.slug, v.url FROM pleito.vaga v JOIN pleito.fonte f ON f.id = v.fonte_id "
+            "WHERE v.id = ANY(%s) ORDER BY v.id",
+            (ids,),
+        )
+        assert cursor.fetchall() == [("greenhouse", link) for link in links]

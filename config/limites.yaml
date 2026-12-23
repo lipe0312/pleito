@@ -43,6 +43,9 @@ agendamento:
   registro: dados/agendamento/execucoes.json
   log: dados/agendamento/launchd.log
   rotinas:
+    descoberta:
+      comando: ["/usr/bin/make", "descobrir"]
+      horario: descoberta
     gmail_organizar:
       comando: ["/usr/bin/make", "gmail-organizar"]
       intervalo: email_intervalo_min

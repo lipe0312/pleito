@@ -53,7 +53,7 @@ testes:
 	$(PY) -m pytest -m "not rede and not navegador and not latex"
 
 testes-banco:
-	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py
+	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py
 
 testes-todos:
 	$(PY) -m pytest
@@ -73,6 +73,10 @@ auditoria:
 gmail-autorizar:
 	$(PY) scripts/autorizar_gmail.py
 
+.PHONY: descobrir
+descobrir:
+	$(PY) -m src.triagem.rotina
+
 conteudo:
 	$(PY) -m src.conteudo
 
@@ -84,6 +88,10 @@ conteudo-aprovar:
 
 gmail-organizar:
 	$(PY) scripts/organizar_gmail.py $(ARGS)
+
+.PHONY: completar-vagas
+completar-vagas:
+	$(PY) scripts/completar_vagas.py $(ARGS)
 
 coletar-alertas:
 	$(PY) scripts/coletar_alertas.py $(ARGS)

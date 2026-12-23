@@ -177,3 +177,51 @@ sugestoes:
     url: "https://portfolio.example/<script>"
     descricao: "<b>descricao em negrito</b>"
     evidencias: ["pagina:<script>"]
+vagas:
+  - id: 201
+    titulo: "Estagio em Engenharia de Dados"
+    empresa: "Casa de Dados"
+    alvo: true
+    fonte: Greenhouse
+    url: "https://vagas.casa-de-dados.example/201"
+    nota: 88
+    pontuada: true
+    senioridade: estagio
+    modelo: remoto
+    local: null
+    pais: BR
+    justificativa: "Cobre Python e SQL do anuncio; pede Airflow, que nao esta no inventario."
+    alertas: [exige_visto]
+  - id: 202
+    titulo: "Desenvolvedor Backend Junior com um titulo bem comprido para conferir a quebra de linha em tela estreita"
+    empresa: "Oficina de Codigo"
+    alvo: false
+    fonte: Ashby
+    url: "https://jobs.oficina-codigo.example/vagas/202?origem=coleta"
+    nota: 79
+    pontuada: false
+    senioridade: junior
+    modelo: hibrido
+    local: "Salvador, BA"
+    pais: BR
+    justificativa: null
+    alertas: []
+  - id: 203
+    titulo: "<script>alert('vaga')</script>"
+    empresa: null
+    alvo: false
+    fonte: "<b>fonte</b>"
+    url: "javascript:alert(1)"
+    nota: 72
+    pontuada: false
+    senioridade: indefinida
+    modelo: indefinido
+    local: null
+    pais: null
+    justificativa: null
+    alertas: []
+descartes:
+  senioridade_recusada: 18
+  pais_fora_do_escopo: 12
+  pre_nota_abaixo_do_minimo: 7
+  duplicata: 3
