@@ -429,6 +429,7 @@ def refazer(
     if resultado.estado is Estado.ADIADO and not resultado.tentativas:
         with historico_travado(banco):
             historico = ler_historico(pasta, config)
-            historico["refacoes"] = [r for r in historico["refacoes"] if r != pedida]
+            if pedida in historico["refacoes"]:
+                historico["refacoes"].remove(pedida)
             gravar_historico(pasta, historico, config)
     return resultado

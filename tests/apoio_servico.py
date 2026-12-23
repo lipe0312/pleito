@@ -25,6 +25,7 @@ class BancoFalso:
         self.comandos: list[str] = []
         self.falha_em = falha_em
         self.trava = threading.Lock()
+        self.esperando = threading.Event()
         self.abertas = 0
 
     def abrir(self) -> ConexaoFalsa:
@@ -54,7 +55,9 @@ class ConexaoFalsa:
     def execute(self, comando: str, parametros: tuple = ()) -> None:
         self.banco.comandos.append(comando)
         if "pg_advisory_lock" in comando:
-            assert self.banco.trava.acquire(timeout=10)
+            if not self.banco.trava.acquire(blocking=False):
+                self.banco.esperando.set()
+                assert self.banco.trava.acquire(timeout=10)
             self.travada = True
         elif "INSERT INTO versao_curriculo" in comando:
             assert self.travada
@@ -90,8 +93,10 @@ class ConexaoFalsa:
     def commit(self) -> None:
         if self.pendentes and self.banco.falha_em == "commit":
             raise BancoCaiu("commit")
-        self.banco.versoes.extend(self.pendentes)
-        self.pendentes = []
+        gravadas, self.pendentes = self.pendentes, []
+        self.banco.versoes.extend(gravadas)
+        if gravadas and self.banco.falha_em == "depois_do_commit":
+            raise BancoCaiu("depois_do_commit")
 
     def close(self) -> None:
         self.pendentes = []

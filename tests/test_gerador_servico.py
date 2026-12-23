@@ -30,9 +30,9 @@ from apoio_servico import (
 )
 
 from src.db.versao_curriculo import Origem
-from src.gerador import servico
+from src.gerador import laco, servico
 from src.gerador.avaliador import Avaliacao
-from src.gerador.laco import Estado, executar_laco, refazer
+from src.gerador.laco import Estado, RefacaoRecusada, executar_laco, refazer
 from src.gerador.registro import reservar_tentativa
 from src.gerador.servico import (
     Autor,
@@ -212,9 +212,8 @@ def test_proposta_repetida_com_pdf_perdido_ou_trocado_e_gerada_de_novo(tmp_path)
     assert propor(tmp_path, banco).numero == 2
 
 
-@pytest.mark.parametrize("falha", ["insert", "commit"])
-def test_falha_no_banco_na_primeira_versao_nao_deixa_nada(tmp_path, falha):
-    banco = BancoFalso(falha_em=falha)
+def test_falha_ao_inserir_a_primeira_versao_nao_deixa_nada(tmp_path):
+    banco = BancoFalso(falha_em="insert")
 
     with pytest.raises(BancoCaiu):
         propor(tmp_path, banco)
@@ -223,12 +222,11 @@ def test_falha_no_banco_na_primeira_versao_nao_deixa_nada(tmp_path, falha):
     assert list((tmp_path / "vagas").iterdir()) == []
 
 
-@pytest.mark.parametrize("falha", ["insert", "commit"])
-def test_falha_no_banco_mantem_a_versao_anterior_intacta(tmp_path, falha):
+def test_falha_ao_inserir_mantem_a_versao_anterior_intacta(tmp_path):
     banco = BancoFalso()
     propor(tmp_path, banco)
     antes = retrato(tmp_path)
-    banco.falha_em = falha
+    banco.falha_em = "insert"
 
     with pytest.raises(BancoCaiu):
         propor(tmp_path, banco, outra_proposta())
@@ -237,6 +235,58 @@ def test_falha_no_banco_mantem_a_versao_anterior_intacta(tmp_path, falha):
     assert len(banco.versoes) == 1
     banco.falha_em = ""
     assert propor(tmp_path, banco, outra_proposta()).numero == 2
+
+
+def _raiz(pasta: Path) -> dict[str, bytes]:
+    return {item.name: item.read_bytes() for item in pasta.iterdir() if item.is_file()}
+
+
+@pytest.mark.parametrize(("falha", "versoes_no_banco"), [("commit", 1), ("depois_do_commit", 2)])
+def test_falha_no_commit_guarda_a_tentativa_e_devolve_a_raiz(tmp_path, falha, versoes_no_banco):
+    banco = BancoFalso()
+    propor(tmp_path, banco)
+    pasta = pasta_ficticia(tmp_path)
+    antes = _raiz(pasta)
+    banco.falha_em = falha
+
+    with pytest.raises(BancoCaiu):
+        propor(tmp_path, banco, outra_proposta())
+
+    assert _raiz(pasta) == antes
+    assert (pasta / "tentativas/2/cv.pdf").is_file()
+    assert len(banco.versoes) == versoes_no_banco
+    for versao in banco.versoes:
+        pdf = (tmp_path / versao["caminho_pdf"]).read_bytes()
+        assert hashlib.sha256(pdf).digest() == versao["hash_pdf"]
+
+
+def test_commit_aplicado_com_erro_se_resolve_ao_repetir_a_proposta(tmp_path):
+    banco = BancoFalso(falha_em="depois_do_commit")
+    with pytest.raises(BancoCaiu):
+        propor(tmp_path, banco)
+    pasta = pasta_ficticia(tmp_path)
+    assert _raiz(pasta) == {}
+    banco.falha_em = ""
+
+    repetida = propor(tmp_path, banco)
+
+    assert repetida == VersaoCriada(id=100, numero=1, tentativa=1, repetida=True)
+    assert len(banco.versoes) == 1
+    assert hashlib.sha256((pasta / "cv.pdf").read_bytes()).digest() == banco.versoes[0]["hash_pdf"]
+    historico = json.loads((pasta / "historico.json").read_text())
+    assert [(v["versao"], v["versao_id"]) for v in historico["versoes"]] == [(1, 100)]
+
+
+def test_commit_aplicado_com_erro_no_laco_se_resolve_ao_gerar_de_novo(tmp_path):
+    banco = BancoFalso(falha_em="depois_do_commit")
+    with pytest.raises(BancoCaiu):
+        _laco(tmp_path, banco, None)
+    banco.falha_em = ""
+
+    assert _laco(tmp_path, banco, None).versao.repetida
+
+    historico = json.loads((pasta_ficticia(tmp_path) / "historico.json").read_text())
+    assert [v["versao_id"] for v in historico["versoes"]] == [100]
 
 
 def test_falha_ao_gravar_arquivo_nao_deixa_versao_no_banco(tmp_path, monkeypatch):
@@ -422,34 +472,203 @@ def test_falha_no_banco_durante_o_laco_nao_publica_nada_na_raiz(tmp_path):
     assert [item.name for item in pasta_ficticia(tmp_path).iterdir()] == ["tentativas"]
 
 
-def _nos():
-    for raiz in ("src", "scripts", "viabilidade"):
-        for caminho in Path(raiz).rglob("*.py"):
-            for no in ast.walk(ast.parse(caminho.read_text(encoding="utf-8"))):
-                yield str(caminho), no
+def _historico(tmp_path) -> dict:
+    return json.loads((pasta_ficticia(tmp_path) / "historico.json").read_text())
 
 
-def _cita(no: ast.AST, nome: str) -> bool:
-    if isinstance(no, ast.Constant):
-        return no.value == nome
-    return nome in {getattr(no, campo, None) for campo in ("id", "attr")} or (
-        isinstance(no, ast.alias) and no.name.split(".")[-1] == nome
+def _refazer(tmp_path, banco, motivo, refacoes_max, roteador=None):
+    if roteador is None:
+        roteador, _ = roteador_em_sequencia([outra_proposta()])
+    return refazer(
+        pedido(),
+        pasta_ficticia(tmp_path),
+        roteador,
+        motivo,
+        config=configuracao(refacoes_max=refacoes_max),
+        compilador=compilador_falso(),
+        banco=banco.da_vaga(),
     )
 
 
-def _insere_versao(no: ast.AST) -> bool:
-    return (
+def _cruzar_na_leitura(monkeypatch, banco, leitura, outra):
+    original = laco.ler_historico
+    leituras = []
+    saidas = []
+
+    def rodar():
+        try:
+            saidas.append(outra())
+        except RefacaoRecusada as erro:
+            saidas.append(erro)
+
+    fio = threading.Thread(target=rodar, daemon=True)
+
+    def ler(*argumentos):
+        lido = original(*argumentos)
+        if threading.current_thread() is not fio:
+            leituras.append(1)
+            if len(leituras) == leitura:
+                banco.esperando.clear()
+                fio.start()
+                while fio.is_alive() and not banco.esperando.wait(0.01):
+                    pass
+        return lido
+
+    monkeypatch.setattr(laco, "ler_historico", ler)
+    return fio, saidas
+
+
+def test_duas_refacoes_no_limite_nao_passam_de_refacoes_max(tmp_path, monkeypatch):
+    banco = BancoFalso()
+    _laco(tmp_path, banco, None)
+    fio, saidas = _cruzar_na_leitura(
+        monkeypatch, banco, 1, lambda: _refazer(tmp_path, banco, "segundo", 1)
+    )
+
+    _refazer(tmp_path, banco, "primeiro", 1)
+    fio.join(20)
+
+    assert [type(saida) for saida in saidas] == [RefacaoRecusada]
+    assert [r["motivo"] for r in _historico(tmp_path)["refacoes"]] == ["primeiro"]
+
+
+def test_duas_refacoes_ao_mesmo_tempo_guardam_as_duas_entradas(tmp_path, monkeypatch):
+    banco = BancoFalso()
+    _laco(tmp_path, banco, None)
+    fio, _ = _cruzar_na_leitura(
+        monkeypatch, banco, 1, lambda: _refazer(tmp_path, banco, "segundo", 2)
+    )
+
+    _refazer(tmp_path, banco, "primeiro", 2)
+    fio.join(20)
+
+    assert [r["motivo"] for r in _historico(tmp_path)["refacoes"]] == ["primeiro", "segundo"]
+
+
+def test_refacao_adiada_nao_apaga_a_entrada_de_outra(tmp_path, monkeypatch):
+    banco = BancoFalso()
+    _laco(tmp_path, banco, None)
+    sem_saldo, _ = roteador_em_sequencia([validos()], esgota_na_reserva=1)
+    fio, _ = _cruzar_na_leitura(
+        monkeypatch, banco, 2, lambda: _refazer(tmp_path, banco, "segundo", 2)
+    )
+
+    adiada = _refazer(tmp_path, banco, "primeiro", 2, sem_saldo)
+    fio.join(20)
+
+    assert adiada.estado is Estado.ADIADO
+    assert [r["motivo"] for r in _historico(tmp_path)["refacoes"]] == ["segundo"]
+
+
+def test_refacao_adiada_tira_so_a_sua_entrada_mesmo_com_motivo_e_hora_iguais(tmp_path, monkeypatch):
+    banco = BancoFalso()
+    _laco(tmp_path, banco, None)
+    monkeypatch.setattr(laco, "agora", lambda: "2026-01-01T00:00:00+00:00")
+    sem_saldo, _ = roteador_em_sequencia([validos()], esgota_na_reserva=1)
+    esgotar = sem_saldo.reservar
+
+    def reservar(**dados):
+        _refazer(tmp_path, banco, "igual", 2)
+        return esgotar(**dados)
+
+    sem_saldo.reservar = reservar
+
+    assert _refazer(tmp_path, banco, "igual", 2, sem_saldo).estado is Estado.ADIADO
+    assert [r["motivo"] for r in _historico(tmp_path)["refacoes"]] == ["igual"]
+
+
+CITACOES_PERMITIDAS = {
+    "registrar_versao": {"src/gerador/servico.py"},
+    "SQL_REGISTRAR": {"src/db/versao_curriculo.py"},
+    "publicar": {"src/gerador/servico.py"},
+    "publicar_avaliacao": {"src/gerador/servico.py", "src/gerador/laco.py"},
+}
+DEFINICOES = {
+    "publicar": "src/gerador/registro.py",
+    "publicar_avaliacao": "src/gerador/servico.py",
+}
+MODULOS_DA_VERSAO = {"versao_curriculo", "registro", "servico", "laco"}
+
+
+def _fontes() -> dict[str, ast.AST]:
+    return {
+        str(caminho): ast.parse(caminho.read_text(encoding="utf-8"))
+        for raiz in ("src", "scripts", "viabilidade")
+        for caminho in Path(raiz).rglob("*.py")
+    }
+
+
+def _cita(arvore: ast.AST, nome: str) -> bool:
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.Constant) and no.value == nome:
+            return True
+        if isinstance(no, ast.Name) and no.id == nome:
+            return True
+        if isinstance(no, ast.Attribute) and no.attr == nome:
+            return True
+        if isinstance(no, (ast.Import, ast.ImportFrom)):
+            importados = {alias.name.split(".")[-1] for alias in no.names}
+            modulo = (getattr(no, "module", None) or "").split(".")[-1]
+            if nome in importados or ("*" in importados and modulo in MODULOS_DA_VERSAO):
+                return True
+    return False
+
+
+def _insere_versao(arvore: ast.AST) -> bool:
+    return any(
         isinstance(no, ast.Constant)
         and isinstance(no.value, str)
         and re.search(r"insert\s+into\s+(pleito\.)?versao_curriculo\b", no.value, re.IGNORECASE)
-        is not None
+        for no in ast.walk(arvore)
     )
 
 
-def test_so_o_servico_registra_versao_e_so_o_modulo_do_banco_tem_o_insert():
-    nos = list(_nos())
+@pytest.mark.parametrize("nome", CITACOES_PERMITIDAS)
+def test_so_quem_pode_cita_o_que_cria_versao(nome):
+    citam = {caminho for caminho, arvore in _fontes().items() if _cita(arvore, nome)}
 
-    assert {caminho for caminho, no in nos if _cita(no, "registrar_versao")} == {
-        "src/gerador/servico.py"
-    }
-    assert {caminho for caminho, no in nos if _insere_versao(no)} == {"src/db/versao_curriculo.py"}
+    assert citam - {DEFINICOES.get(nome)} == CITACOES_PERMITIDAS[nome] - {DEFINICOES.get(nome)}
+
+
+def test_so_o_modulo_do_banco_tem_o_insert_de_versao():
+    inserem = {caminho for caminho, arvore in _fontes().items() if _insere_versao(arvore)}
+
+    assert inserem == {"src/db/versao_curriculo.py"}
+
+
+@pytest.mark.parametrize(
+    ("nome", "modulo"),
+    [
+        ("registrar_versao", "src.db.versao_curriculo"),
+        ("SQL_REGISTRAR", "src.db.versao_curriculo"),
+        ("publicar", "src.gerador.registro"),
+        ("publicar", "src.gerador.servico"),
+        ("publicar_avaliacao", "src.gerador.servico"),
+        ("publicar_avaliacao", "src.gerador.laco"),
+    ],
+)
+@pytest.mark.parametrize(
+    "contorno",
+    [
+        "from {modulo} import {nome}",
+        "from {modulo} import {nome} as outro\noutro()",
+        "from {pacote} import {curto}\n{curto}.{nome}",
+        "from {pacote} import {curto} as m\nm.{nome}",
+        "import {modulo}\n{modulo}.{nome}",
+        "import {modulo} as m\nx = m.{nome}",
+        "from .{curto} import {nome} as outro",
+        "from {modulo} import *",
+        "import {modulo} as m\ngetattr(m, '{nome}')",
+    ],
+)
+def test_contorno_da_arquitetura_e_pego(nome, modulo, contorno):
+    pacote, curto = modulo.rsplit(".", 1)
+    fonte = contorno.format(nome=nome, modulo=modulo, pacote=pacote, curto=curto)
+
+    assert _cita(ast.parse(fonte), nome)
+
+
+def test_uso_da_interface_publica_nao_e_acusado():
+    fonte = "from src.gerador.servico import propor_versao\npropor_versao()"
+
+    assert not any(_cita(ast.parse(fonte), nome) for nome in CITACOES_PERMITIDAS)

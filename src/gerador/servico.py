@@ -15,6 +15,7 @@ from pypdf import PdfReader
 from src.db.versao_curriculo import (
     NovaVersao,
     Origem,
+    RegistroVersao,
     registrar_versao,
     travar_versoes_da_vaga,
     ultima_versao,
@@ -28,6 +29,7 @@ from src.gerador.gerar import ModoGeracao
 from src.gerador.registro import (
     arquivos_reversiveis,
     gravar_tentativa,
+    ler_historico,
     pasta_da_tentativa,
     publicar,
     reservar_tentativa,
@@ -85,6 +87,12 @@ class PropostaRecusada:
     codigos: tuple[str, ...]
     detalhe: str = ""
     violacoes: tuple[Violacao, ...] = ()
+
+
+@dataclass(slots=True)
+class _Reserva:
+    numero: int
+    commit_iniciado: bool = False
 
 
 @contextmanager
@@ -175,17 +183,54 @@ def _exigir_pasta_da_vaga(pasta: Path, banco: BancoDaVaga, config: ConfiguracaoG
         raise ValueError("a pasta nao e a da vaga da versao")
 
 
+def _publicar_na_raiz(
+    pasta: Path,
+    tentativa: int,
+    versao: RegistroVersao | VersaoCriada,
+    extras: dict,
+    config: ConfiguracaoGerador,
+) -> None:
+    publicar(
+        pasta,
+        pasta_da_tentativa(pasta, tentativa, config),
+        tentativa,
+        extras | {"versao": versao.numero, "versao_id": versao.id},
+        config,
+    )
+
+
+def _na_raiz(pasta: Path, versao: VersaoCriada, config: ConfiguracaoGerador) -> bool:
+    publicadas = ler_historico(pasta, config)["versoes"]
+    return any(publicada.get("versao_id") == versao.id for publicada in publicadas)
+
+
+def _repetida_e_publicada(
+    conexao: Connection,
+    banco: BancoDaVaga,
+    pasta: Path,
+    proposta_sha256: str,
+    extras: dict,
+    config: ConfiguracaoGerador,
+) -> VersaoCriada | None:
+    repetida = _repetida(conexao, banco, pasta, proposta_sha256, config)
+    if repetida is not None and not _na_raiz(pasta, repetida, config):
+        with arquivos_reversiveis(pasta, config):
+            _publicar_na_raiz(pasta, repetida.tentativa, repetida, extras, config)
+    return repetida
+
+
 def _gravar_versao(
     conexao: Connection,
     pedido: PedidoDeGeracao,
     pasta: Path,
     banco: BancoDaVaga,
-    numero: int,
+    reserva: _Reserva,
     avaliacao: Avaliacao,
     autor: Autor,
     extras: dict,
     config: ConfiguracaoGerador,
 ) -> VersaoCriada:
+    numero = reserva.numero
     origem = pasta_da_tentativa(pasta, numero, config)
     nome = config.compilacao.nome_arquivo
     pdf = origem / f"{nome}.pdf"
@@ -213,13 +258,8 @@ def _gravar_versao(
         ),
     )
     with arquivos_reversiveis(pasta, config):
-        publicar(
-            pasta,
-            origem,
-            numero,
-            extras | {"versao": registro.numero, "versao_id": registro.id},
-            config,
-        )
+        _publicar_na_raiz(pasta, numero, registro, extras, config)
+        reserva.commit_iniciado = True
         conexao.commit()
     return VersaoCriada(registro.id, registro.numero, numero)
 
@@ -247,26 +287,30 @@ def publicar_avaliacao(
         return None
     _exigir_pasta_da_vaga(pasta, banco, config)
     with vaga_travada(banco) as conexao:
-        repetida = _repetida(conexao, banco, pasta, avaliacao.proposta_sha256, config)
+        repetida = _repetida_e_publicada(
+            conexao, banco, pasta, avaliacao.proposta_sha256, extras, config
+        )
         return repetida or _gravar_versao(
-            conexao, pedido, pasta, banco, numero, avaliacao, autor, extras, config
+            conexao, pedido, pasta, banco, _Reserva(numero), avaliacao, autor, extras, config
         )
 
 
 @contextmanager
 def _tentativa_da_proposta(
     pasta: Path, temporaria: Path, config: ConfiguracaoGerador
-) -> Iterator[int]:
+) -> Iterator[_Reserva]:
     novas = [p for p in (pasta / config.laco.pasta_tentativas, pasta) if not p.exists()]
     numero, destino = reservar_tentativa(pasta, config)
+    reserva = _Reserva(numero)
     try:
         shutil.copytree(temporaria, destino, dirs_exist_ok=True)
-        yield numero
+        yield reserva
     except BaseException:
-        shutil.rmtree(destino, ignore_errors=True)
-        for vazia in novas:
-            if vazia.is_dir() and not any(vazia.iterdir()):
-                vazia.rmdir()
+        if not reserva.commit_iniciado:
+            shutil.rmtree(destino, ignore_errors=True)
+            for vazia in novas:
+                if vazia.is_dir() and not any(vazia.iterdir()):
+                    vazia.rmdir()
         raise
 
 
@@ -296,8 +340,9 @@ def propor_versao(
         return fonte
     with closing(banco.abrir()) as conexao:
         repetida = _repetida(conexao, banco, pasta, fonte.proposta_sha256, config)
-    if repetida is not None:
+    if repetida is not None and _na_raiz(pasta, repetida, config):
         return repetida
+    extras = _extras(pedido, "")
     pasta.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
         dir=pasta.parent, prefix=config.proposta.prefixo_temporario
@@ -307,13 +352,15 @@ def propor_versao(
         if not avaliacao.aprovada:
             return _recusa(avaliacao.resultado.bloqueios)
         with vaga_travada(banco) as conexao:
-            repetida = _repetida(conexao, banco, pasta, avaliacao.proposta_sha256, config)
+            repetida = _repetida_e_publicada(
+                conexao, banco, pasta, avaliacao.proposta_sha256, extras, config
+            )
             if repetida is not None:
                 return repetida
-            with _tentativa_da_proposta(pasta, temporaria, config) as numero:
+            with _tentativa_da_proposta(pasta, temporaria, config) as reserva:
                 gravar_tentativa(
-                    pasta_da_tentativa(pasta, numero, config),
-                    numero,
+                    pasta_da_tentativa(pasta, reserva.numero, config),
+                    reserva.numero,
                     avaliacao,
                     {
                         "origem": str(autor.origem),
@@ -331,10 +378,10 @@ def propor_versao(
                     pedido,
                     pasta,
                     banco,
-                    numero,
+                    reserva,
                     avaliacao,
                     autor,
-                    _extras(pedido, ""),
+                    extras,
                     config,
                 )
 
