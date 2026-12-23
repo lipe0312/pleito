@@ -227,7 +227,7 @@ class _Emprestada:
 
 
 def test_painel_le_o_material_com_so_respostas_aprovadas(transacao):
-    vaga_id, _, _, marca = _aprovada(transacao)
+    vaga_id, aprovacao_id, _, marca = _aprovada(transacao)
     pendencia_id = _criar(transacao, vaga_id)[0]
     sufixo = uuid.uuid4().hex
     with transacao.cursor() as cursor:
@@ -251,4 +251,6 @@ def test_painel_le_o_material_com_so_respostas_aprovadas(transacao):
 
     assert material.vaga_id == vaga_id
     assert material.hash_aprovado == marca
+    assert material.aprovacao_id == aprovacao_id
+    assert (material.estado_vaga, material.tem_candidatura) == ("aprovada", False)
     assert [r.resposta for r in material.respostas if r.pergunta.startswith(sufixo)] == ["aprovada"]

@@ -13,6 +13,9 @@ document.addEventListener("click", function (evento) {
   }
   navigator.clipboard.writeText(alvo.textContent).then(
     function () {
+      document.querySelectorAll("[data-copiar]").forEach(function (outro) {
+        outro.textContent = outro.dataset.rotulo;
+      });
       avisar(botao.dataset.copiado);
     },
     function () {

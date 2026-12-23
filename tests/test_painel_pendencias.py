@@ -4,6 +4,7 @@ import hashlib
 import html
 import re
 from contextlib import contextmanager
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -26,6 +27,8 @@ CONFIG = carregar("pendencias")
 TEXTOS = CONFIG["textos"]
 PDF = b"%PDF-1.4 ficticio"
 ATAQUE = "<script>alert(1)</script>"
+VISTA = {"aprovacao_id": "5"}
+EM_BRANCO = VISTA | {"motivo": "  "}
 
 
 class Curriculos:
@@ -52,6 +55,9 @@ def _material(**campos) -> Material:
         "empresa": "Empresa Exemplo",
         "url": "https://empresa-exemplo.gupy.io/jobs/42",
         "hash_aprovado": hashlib.sha256(PDF).digest(),
+        "aprovacao_id": 5,
+        "estado_vaga": "aprovada",
+        "tem_candidatura": False,
         "respostas": (Resposta(3, "Pretensao salarial?", "Resposta ficticia\nem duas linhas"),),
     }
     return Material(**(base | campos))
@@ -256,8 +262,8 @@ def test_marcar_aplicada_e_clique_duplo_registra_uma_vez():
     cliente, materiais = _painel(_material())
     cabecalhos = com_token(cliente)
 
-    primeira = cliente.post("/pendencias/7/aplicada", headers=cabecalhos)
-    segunda = cliente.post("/pendencias/7/aplicada", headers=cabecalhos)
+    primeira = cliente.post("/pendencias/7/aplicada", headers=cabecalhos, data=VISTA)
+    segunda = cliente.post("/pendencias/7/aplicada", headers=cabecalhos, data=VISTA)
 
     assert primeira.status_code == 200
     assert TEXTOS["acoes"]["aplicada"] in _texto(primeira)
@@ -278,7 +284,7 @@ def test_marcar_aplicada_e_clique_duplo_registra_uma_vez():
 def test_marcar_aplicada_confere_o_pdf_de_novo_no_servidor(campos, curriculos, chave):
     cliente, materiais = _painel(_material(**campos), curriculos)
 
-    resposta = cliente.post("/pendencias/7/aplicada", headers=com_token(cliente))
+    resposta = cliente.post("/pendencias/7/aplicada", headers=com_token(cliente), data=VISTA)
 
     assert resposta.status_code == 409
     assert TEXTOS[chave] in _texto(resposta)
@@ -290,9 +296,9 @@ def test_descartar_exige_motivo_dentro_do_limite():
     cabecalhos = com_token(cliente)
     maximo = carregar("painel")["motivo_max_chars"]
 
-    vazio = cliente.post("/pendencias/7/descartar", headers=cabecalhos, data={"motivo": "  "})
+    vazio = cliente.post("/pendencias/7/descartar", headers=cabecalhos, data=EM_BRANCO)
     longo = cliente.post(
-        "/pendencias/7/descartar", headers=cabecalhos, data={"motivo": "a" * (maximo + 1)}
+        "/pendencias/7/descartar", headers=cabecalhos, data=VISTA | {"motivo": "a" * (maximo + 1)}
     )
 
     assert (vazio.status_code, longo.status_code) == (422, 422)
@@ -303,7 +309,7 @@ def test_descartar_exige_motivo_dentro_do_limite():
 def test_descartar_resolve_uma_vez_sem_marcar_aplicada():
     cliente, materiais = _painel(_material())
     cabecalhos = com_token(cliente)
-    dados = {"motivo": "vaga fechou"}
+    dados = VISTA | {"motivo": "vaga fechou"}
 
     primeira = cliente.post("/pendencias/7/descartar", headers=cabecalhos, data=dados)
     segunda = cliente.post("/pendencias/7/descartar", headers=cabecalhos, data=dados)
@@ -366,7 +372,7 @@ def test_recusa_do_banco_vira_aviso_e_nunca_erro_500(erro, chave):
     materiais, _, _ = _banco(erro)
 
     with pytest.raises(RegistroRecusado) as recusa:
-        materiais.marcar_aplicada(7)
+        materiais.marcar_aplicada(7, 5)
 
     assert recusa.value.chave == chave
 
@@ -374,10 +380,12 @@ def test_recusa_do_banco_vira_aviso_e_nunca_erro_500(erro, chave):
 def test_banco_so_insere_a_decisao_com_o_papel_do_painel():
     materiais, cursor, componentes = _banco()
 
-    materiais.marcar_aplicada(7)
+    materiais.marcar_aplicada(7, 5)
 
     assert componentes == ["painel"]
-    assert cursor.comandos == ["INSERT INTO pleito.aplicacao_manual (pendencia_id) VALUES (%s)"]
+    assert cursor.comandos == [
+        "INSERT INTO pleito.aplicacao_manual (pendencia_id, aprovacao_id) VALUES (%s, %s)"
+    ]
 
 
 def test_descarte_no_banco_resolve_e_audita_sem_tocar_em_aprovacao_ou_vaga():
@@ -398,3 +406,161 @@ def test_descarte_de_pendencia_ja_resolvida_nao_audita():
         materiais.descartar(7, "motivo")
 
     assert len(cursor.comandos) == 1
+
+
+@pytest.mark.parametrize("acao", ["aplicada", "descartar"])
+def test_formularios_levam_a_aprovacao_mostrada(acao):
+    pagina = _painel(_material())[0].get("/pendencias/7").text
+
+    formulario = re.search(rf'<form[^>]*/{acao}".*?</form>', pagina, re.S).group(0)
+    assert '<input type="hidden" name="aprovacao_id" value="5">' in formulario
+
+
+@pytest.mark.parametrize(
+    ("acao", "chave"), [("aplicada", "curriculo_mudou"), ("descartar", "descarte_mudou")]
+)
+def test_aprovacao_trocada_entre_abrir_e_clicar_recusa(acao, chave):
+    cliente, materiais = _painel(_material())
+    cabecalhos = com_token(cliente)
+    cliente.get("/pendencias/7")
+    materiais.trocar(_material(aprovacao_id=6))
+
+    resposta = cliente.post(
+        f"/pendencias/7/{acao}", headers=cabecalhos, data=VISTA | {"motivo": "x"}
+    )
+
+    assert resposta.status_code == 409
+    assert TEXTOS["acoes"][chave] in _texto(resposta)
+    assert materiais.aplicadas == []
+    assert materiais.descartadas == {}
+
+
+@pytest.mark.parametrize("acao", ["aplicada", "descartar"])
+def test_post_sem_a_aprovacao_mostrada_e_recusado(acao):
+    cliente, materiais = _painel(_material())
+
+    resposta = cliente.post(
+        f"/pendencias/7/{acao}", headers=com_token(cliente), data={"motivo": "x"}
+    )
+
+    assert resposta.status_code == 409
+    assert materiais.aplicadas == []
+    assert materiais.descartadas == {}
+
+
+@pytest.mark.parametrize(
+    ("campos", "chave"),
+    [
+        ({"estado_vaga": "aguardando_aprovacao"}, "vaga_fora_de_aprovada"),
+        ({"tem_candidatura": True, "hash_aprovado": None, "aprovacao_id": None}, "ja_aplicada"),
+    ],
+)
+def test_vaga_que_nao_espera_aplicacao_esconde_o_botao_e_recusa_o_post(campos, chave):
+    cliente, materiais = _painel(_material(**campos))
+
+    pagina = html.unescape(cliente.get("/pendencias/7").text)
+    resposta = cliente.post("/pendencias/7/aplicada", headers=com_token(cliente), data=VISTA)
+
+    assert "/pendencias/7/aplicada" not in pagina
+    assert TEXTOS["acoes"][chave] in pagina
+    assert TEXTOS["orientacao_sem_registro"] in pagina
+    assert TEXTOS["sem_aprovacao"] not in pagina
+    assert resposta.status_code == 409
+    assert TEXTOS["acoes"][chave] in _texto(resposta)
+    assert materiais.aplicadas == []
+
+
+@pytest.mark.parametrize("curriculos", [Curriculos(b"%PDF outro"), Curriculos(None)])
+def test_orientacao_sem_pdf_conferido_nao_manda_anexar(curriculos):
+    pagina = html.unescape(_painel(_material(), curriculos)[0].get("/pendencias/7").text)
+
+    assert TEXTOS["orientacao_sem_pdf"] in pagina
+    assert TEXTOS["orientacao"] not in pagina
+    assert "anexe o PDF" not in TEXTOS["orientacao_sem_pdf"]
+
+
+def test_resultado_e_erro_recebem_o_foco():
+    cliente, _ = _painel(_material())
+    cabecalhos = com_token(cliente)
+
+    vazio = cliente.post("/pendencias/7/descartar", headers=cabecalhos, data=VISTA)
+    feito = cliente.post("/pendencias/7/aplicada", headers=cabecalhos, data=VISTA)
+    repetido = cliente.post("/pendencias/7/aplicada", headers=cabecalhos, data=VISTA)
+
+    assert re.search(r'<input name="motivo"[^>]*\sautofocus', vazio.text)
+    for resposta in (feito, repetido):
+        assert re.search(r'<p[^>]*tabindex="-1" autofocus>', resposta.text)
+    assert "autofocus" not in _painel(_material())[0].get("/pendencias/7").text
+
+
+def test_links_da_tela_tem_o_alvo_de_clique_do_pdf():
+    pagina = _painel(_material())[0].get("/pendencias/7").text
+
+    assert '<a class="acao" href="/hoje">' in pagina
+    assert '<a class="acao" href="https://empresa-exemplo.gupy.io/jobs/42"' in pagina
+
+
+def test_copiar_outra_resposta_volta_o_rotulo_da_anterior():
+    pagina = _painel(_material())[0].get("/pendencias/7").text
+    script = Path("src/painel/static/copiar.js").read_text(encoding="utf-8")
+
+    assert f'data-rotulo="{TEXTOS["copiar"]}"' in pagina
+    assert "outro.textContent = outro.dataset.rotulo" in script
+
+
+@pytest.mark.parametrize("acao", ["aplicada", "descartar"])
+def test_pendencia_resolvida_some_da_hoje_no_ficticio(acao):
+    curriculos = CurriculosFicticio.de_arquivo(FIXTURE, AGORA)
+    repositorio = RepositorioFicticio.de_arquivo(FIXTURE, AGORA)
+    materiais = MateriaisFicticios.de_arquivo(
+        FIXTURE, curriculos, repositorio.resolver_pendencia
+    )
+    cliente = TestClient(
+        criar_app(
+            repositorio=repositorio,
+            relogio=relogio,
+            curriculos=curriculos,
+            conteudo=ConteudoFicticio.de_arquivo(FIXTURE),
+            pendencias=materiais,
+        ),
+        base_url=ORIGEM,
+    )
+    dados = {"aprovacao_id": str(materiais.material(3).aprovacao_id), "motivo": "x"}
+
+    resposta = cliente.post(f"/pendencias/3/{acao}", headers=com_token(cliente), data=dados)
+
+    assert resposta.status_code == 200
+    assert 'href="/pendencias/3"' not in cliente.get("/hoje").text
+
+
+def test_banco_le_a_aprovacao_o_estado_e_a_candidatura():
+    linhas = iter(
+        [(7, 42, "Titulo", None, "https://x.gupy.io/1", "aprovada", False), (b"h", "pt", None, 5)]
+    )
+
+    class Cursor(_CursorQueFalha):
+        def fetchone(self):
+            return next(linhas)
+
+        def fetchall(self):
+            return []
+
+    cursor = Cursor(None, None)
+
+    class Conexao:
+        def cursor(self):
+            return cursor
+
+    @contextmanager
+    def conectar(componente):
+        yield Conexao()
+
+    material = MateriaisBanco(conectar).material(7)
+
+    assert (material.aprovacao_id, material.estado_vaga, material.tem_candidatura) == (
+        5,
+        "aprovada",
+        False,
+    )
+    assert "FROM pleito.candidatura" in cursor.comandos[0]
+

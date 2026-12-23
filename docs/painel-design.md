@@ -155,4 +155,5 @@ mostra o quadro vazio.
 - **Respostas:** só as aprovadas de `resposta_banco`, no idioma da versão aprovada e na família dela (ou sem família). Botão "Copiar" por resposta, `static/copiar.js`, sem CDN e sem script inline.
 - **Já apliquei:** fecha e abre em `details`, diz o efeito e confirma com um botão; só aparece com o PDF conferido, e o servidor confere de novo antes de gravar. Não envia nada: o painel insere em `aplicacao_manual` e o banco faz o resto (depende da migration).
 - **Descartar:** pede motivo, resolve a pendência e audita; aprovação e vaga não mudam, e a mesma aprovação não recria a pendência.
+- **Presa ao que está na tela:** os dois formulários levam o `aprovacao_id` exibido; se mudou, o POST recusa. Vaga fora de `aprovada` ou com candidatura não mostra "Já apliquei". O foco vai para o resultado ou, no 422, para o motivo (`autofocus`).
 - **Resposta das ações:** trecho trocado no lugar, com 409 (já resolvida, recusada ou banco fora) ou 422 (motivo).

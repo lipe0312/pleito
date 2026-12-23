@@ -15,7 +15,8 @@ from src.db.conexao import ConfiguracaoBancoInvalida, conectar
 from src.pendencias.regra import SQL_APROVACAO_VALIDA, SQL_AUDITAR
 
 SQL_MATERIAL = """
-SELECT p.id, v.id, v.titulo, e.nome, v.url
+SELECT p.id, v.id, v.titulo, e.nome, v.url, v.estado::text,
+       EXISTS (SELECT 1 FROM pleito.candidatura c WHERE c.vaga_id = v.id)
 FROM pleito.pendencia p
 JOIN pleito.vaga v ON v.id = p.vaga_id
 LEFT JOIN pleito.empresa e ON e.id = v.empresa_id
@@ -30,7 +31,9 @@ WHERE r.aprovada_em IS NOT NULL
 ORDER BY r.pergunta_norm, r.id
 LIMIT %s
 """
-SQL_APLICADA = "INSERT INTO pleito.aplicacao_manual (pendencia_id) VALUES (%s)"
+SQL_APLICADA = (
+    "INSERT INTO pleito.aplicacao_manual (pendencia_id, aprovacao_id) VALUES (%s, %s)"
+)
 SQL_DESCARTAR = """
 UPDATE pleito.pendencia SET resolvida_em = now()
 WHERE id = %s AND categoria = %s AND resolvida_em IS NULL
@@ -61,14 +64,17 @@ class Material:
     titulo: str
     empresa: str | None
     url: str
+    estado_vaga: str
+    tem_candidatura: bool
     hash_aprovado: bytes | None
+    aprovacao_id: int | None
     respostas: tuple[Resposta, ...]
 
 
 class RepositorioMateriais(Protocol):
     def material(self, ident: int) -> Material | None: ...
 
-    def marcar_aplicada(self, ident: int) -> None: ...
+    def marcar_aplicada(self, ident: int, aprovacao_id: int) -> None: ...
 
     def descartar(self, ident: int, motivo: str) -> None: ...
 
@@ -89,7 +95,7 @@ class MateriaisBanco:
                 if linha is None:
                     return None
                 cursor.execute(SQL_APROVACAO_VALIDA, (linha[1],))
-                marca, idioma, familia, _ = cursor.fetchone() or (None, None, None, None)
+                marca, idioma, familia, aprovacao_id = cursor.fetchone() or (None, None, None, None)
                 respostas: tuple[Resposta, ...] = ()
                 if marca is not None:
                     cursor.execute(SQL_RESPOSTAS, (idioma, familia, limite))
@@ -97,6 +103,7 @@ class MateriaisBanco:
         return Material(
             *linha,
             hash_aprovado=None if marca is None else bytes(marca),
+            aprovacao_id=aprovacao_id,
             respostas=respostas,
         )
 
@@ -111,8 +118,8 @@ class MateriaisBanco:
         except (psycopg.Error, ConfiguracaoBancoInvalida) as erro:
             raise RegistroRecusado(INDISPONIVEL) from erro
 
-    def marcar_aplicada(self, ident: int) -> None:
-        self._escrever(lambda cursor: cursor.execute(SQL_APLICADA, (ident,)))
+    def marcar_aplicada(self, ident: int, aprovacao_id: int) -> None:
+        self._escrever(lambda cursor: cursor.execute(SQL_APLICADA, (ident, aprovacao_id)))
 
     def descartar(self, ident: int, motivo: str) -> None:
         configuracao = carregar("pendencias")
@@ -132,13 +139,18 @@ class MateriaisBanco:
 
 
 class MateriaisFicticios:
-    def __init__(self, materiais: list[Material]) -> None:
+    def __init__(
+        self, materiais: list[Material], ao_resolver: Callable[[int], None] | None = None
+    ) -> None:
+        self._ao_resolver = ao_resolver
         self._materiais = {material.id: material for material in materiais}
         self.aplicadas: list[int] = []
         self.descartadas: dict[int, str] = {}
 
     @classmethod
-    def de_arquivo(cls, caminho: Path, curriculos) -> MateriaisFicticios:
+    def de_arquivo(
+        cls, caminho: Path, curriculos, ao_resolver: Callable[[int], None] | None = None
+    ) -> MateriaisFicticios:
         with Path(caminho).open(encoding="utf-8") as arquivo:
             dados = yaml.safe_load(arquivo) or {}
         materiais = []
@@ -153,20 +165,28 @@ class MateriaisFicticios:
                     titulo=bruto["titulo"],
                     empresa=bruto["empresa"],
                     url=bruto["url"],
+                    estado_vaga="aprovada",
+                    tem_candidatura=False,
                     hash_aprovado=hashlib.sha256(pdf).digest(),
+                    aprovacao_id=bruto["id"],
                     respostas=tuple(Resposta(**r) for r in bruto.get("respostas", [])),
                 )
             )
-        return cls(materiais)
+        return cls(materiais, ao_resolver)
 
     def material(self, ident: int) -> Material | None:
         return self._materiais.get(ident)
 
+    def trocar(self, material: Material) -> None:
+        self._materiais[material.id] = material
+
     def _resolver(self, ident: int) -> None:
         if self._materiais.pop(ident, None) is None:
             raise RegistroRecusado(JA_RESOLVIDA)
+        if self._ao_resolver:
+            self._ao_resolver(ident)
 
-    def marcar_aplicada(self, ident: int) -> None:
+    def marcar_aplicada(self, ident: int, aprovacao_id: int) -> None:
         self._resolver(ident)
         self.aplicadas.append(ident)
 

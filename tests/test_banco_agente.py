@@ -36,7 +36,13 @@ INSERCAO_ESPERADA = {
     "entrega_agente": {"rodada_id", "vaga_id", "versao_id", "agente"},
     "pedido_decisao": {"rodada_id", "vaga_id", "versao_id", "agente", "pedido", "motivo"},
 }
-LEITURA_INTEIRA = {"vaga", "versao_curriculo", "rodada_agente", "entrega_agente"}
+LEITURA_INTEIRA = {
+    "vaga",
+    "versao_curriculo",
+    "rodada_agente",
+    "entrega_agente",
+    "motivo_da_nota",
+}
 LEITURA_POR_COLUNA = {
     "flag_sistema": {"chave", "ligada"},
     "empresa": {"id", "nome"},

@@ -15,7 +15,10 @@ textos:
   abrir_material: Ver material
   titulo: Aplicar na Gupy
   voltar: Voltar para Hoje
-  orientacao: "A Gupy não é automatizada: abra a vaga, anexe o PDF e cole as respostas."
+  orientacao: "O pleito não envia nada à Gupy: abra a vaga, anexe o PDF, cole as respostas e depois registre aqui."
+  orientacao_sem_pdf: "O pleito não envia nada à Gupy. Antes de aplicar, resolva o aviso em Currículo aprovado."
+  orientacao_sem_registro: "O pleito não envia nada à Gupy. Esta vaga não espera mais aplicação: veja o aviso em Depois de aplicar."
+  nao_espera: "Sem currículo para baixar: esta vaga não espera mais aplicação."
   vaga: Vaga
   ver_vaga: "Abrir vaga em {dominio}"
   link_recusado: "Link recusado: não é um endereço web válido. Procure a vaga pelo nome na Gupy."
@@ -30,11 +33,11 @@ textos:
   copiado: Copiado
   falha_ao_copiar: "Não copiou: selecione o texto e use Cmd+C"
   acoes:
-    titulo: Depois de decidir
+    titulo: Depois de aplicar
     aplicar_resumo: Já apliquei na Gupy
     aplicar_efeito: "Só registra que você aplicou, nada é enviado. Consome a aprovação deste currículo e a vaga passa a esperar o email de confirmação. Não dá para desfazer pelo painel."
     aplicar_confirmar: Registrar que apliquei
-    aplicar_indisponivel: "Para registrar que aplicou, o PDF aprovado precisa conferir. Veja o aviso em Currículo aprovado."
+    aplicar_indisponivel: "Para registrar, o PDF precisa ser o mesmo que você aprovou. Veja o aviso em Currículo aprovado."
     aplicada: "Registrado: você aplicou na Gupy. A vaga agora espera o email de confirmação."
     descartar_resumo: Descartar sem aplicar
     descartar_efeito: "Tira esta pendência da lista. A aprovação e a vaga não mudam."
@@ -43,9 +46,13 @@ textos:
     descartada: "Pendência descartada. A aprovação e a vaga não mudaram."
     motivo_vazio: Escreva o motivo antes de descartar.
     motivo_longo: "O motivo passou de {max} caracteres. Encurte e envie de novo."
-    ja_resolvida: "Esta pendência já foi resolvida. Nada foi registrado agora."
+    ja_resolvida: "Esta pendência já foi resolvida. Volte para Hoje para ver as que estão abertas."
     recusada: "Não registrei: a aprovação venceu ou o currículo mudou. Recarregue a página."
-    indisponivel: "Não registrei: o banco não respondeu ou ainda não tem essa gravação. Rode make banco-status e tente de novo."
+    indisponivel: "Não registrei: o banco não respondeu, então nada foi gravado. Rode make banco-status e tente de novo."
+    curriculo_mudou: "Não registrei: o currículo aprovado mudou depois que você abriu a página. Recarregue. Se você anexou o PDF antigo na Gupy, não registre este: descarte a pendência com esse motivo."
+    descarte_mudou: "Não descartei: a aprovação mudou depois que você abriu a página. Recarregue e descarte de novo, se ainda quiser."
+    vaga_fora_de_aprovada: "A vaga não está mais aprovada, então não dá para registrar a aplicação aqui. Se não for mais aplicar, descarte a pendência."
+    ja_aplicada: "Esta vaga já tem candidatura registrada. Não registre de novo: descarte a pendência."
   nao_encontrada:
     titulo: Pendência não encontrada
     corpo: "Ela não existe ou já foi resolvida. Volte para Hoje."

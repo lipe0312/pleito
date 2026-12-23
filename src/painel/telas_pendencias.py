@@ -23,12 +23,22 @@ PDF_OK = "ok"
 PDF_AUSENTE = "sem_pdf"
 PDF_DIFERENTE = "pdf_diferente"
 SEM_APROVACAO = "sem_aprovacao"
-STATUS_DO_PDF = {PDF_AUSENTE: 404, PDF_DIFERENTE: 409, SEM_APROVACAO: 409}
+NAO_ESPERA = "nao_espera"
+STATUS_DO_PDF = {PDF_AUSENTE: 404, PDF_DIFERENTE: 409, SEM_APROVACAO: 409, NAO_ESPERA: 409}
+ESTADO_APROVADA = "aprovada"
+
+
+def impedimento(material: Material) -> str | None:
+    if material.tem_candidatura:
+        return "ja_aplicada"
+    if material.estado_vaga != ESTADO_APROVADA:
+        return "vaga_fora_de_aprovada"
+    return None
 
 
 def pdf_aprovado(material: Material, curriculos: RepositorioCurriculos) -> tuple[str, bytes]:
     if material.hash_aprovado is None:
-        return SEM_APROVACAO, b""
+        return NAO_ESPERA if impedimento(material) else SEM_APROVACAO, b""
     try:
         conteudo = curriculos.pdf(TIPO_VAGA, str(material.vaga_id))
     except (OSError, ValueError):
@@ -46,7 +56,7 @@ def _link(url: str) -> HtmlSeguro:
     if dominio is None:
         return renderizar(modelo("texto.html"), texto=textos["link_recusado"])
     return renderizar(
-        modelo("link_externo.html"), url=url, texto=textos["ver_vaga"].format(dominio=dominio)
+        modelo("pendencia_link.html"), url=url, texto=textos["ver_vaga"].format(dominio=dominio)
     )
 
 
@@ -74,6 +84,7 @@ def _respostas(material: Material) -> HtmlSeguro:
             resposta=resposta.resposta,
             copiar=textos["copiar"],
             copiado=textos["copiado"],
+            rotulo=textos["copiar"],
             falha=textos["falha_ao_copiar"],
         )
         for resposta in material.respostas
@@ -84,13 +95,17 @@ def _acoes(material: Material, situacao: str, erro: str = "") -> HtmlSeguro:
     configuracao = carregar("pendencias")
     textos = configuracao["textos"]["acoes"]
     rota = f"{configuracao['rota']}/{material.id}"
-    if situacao == PDF_OK:
+    visto = "" if material.aprovacao_id is None else str(material.aprovacao_id)
+    if impedimento(material):
+        aplicar = renderizar(modelo("texto.html"), texto=textos[impedimento(material)])
+    elif situacao == PDF_OK:
         aplicar = renderizar(
             modelo("pendencia_aplicar.html"),
             resumo=textos["aplicar_resumo"],
             efeito=textos["aplicar_efeito"],
             rota=f"{rota}/aplicada",
             confirmar=textos["aplicar_confirmar"],
+            aprovacao=visto,
         )
     else:
         aplicar = renderizar(modelo("texto.html"), texto=textos["aplicar_indisponivel"])
@@ -98,6 +113,8 @@ def _acoes(material: Material, situacao: str, erro: str = "") -> HtmlSeguro:
         modelo("pendencia_acoes.html"),
         aplicar=aplicar,
         aberto="open" if erro else "",
+        foco="autofocus" if erro else "",
+        aprovacao=visto,
         resumo=textos["descartar_resumo"],
         efeito=textos["descartar_efeito"],
         rota=f"{rota}/descartar",
@@ -125,6 +142,12 @@ def _recusa(chave: str) -> HTMLResponse:
     return _resultado(textos[chave], "erro-form", 409)
 
 
+def _chave_da_orientacao(material: Material, situacao: str) -> str:
+    if impedimento(material):
+        return "orientacao_sem_registro"
+    return "orientacao" if situacao == PDF_OK else "orientacao_sem_pdf"
+
+
 def pagina_pendencia(material: Material, situacao: str, contexto: Contexto) -> HtmlSeguro:
     textos = carregar("pendencias")["textos"]
     comum = carregar("painel")["textos"]["comum"]
@@ -135,7 +158,7 @@ def pagina_pendencia(material: Material, situacao: str, contexto: Contexto) -> H
         titulo=textos["titulo"],
         vaga=material.titulo,
         empresa=material.empresa or comum["sem_empresa"],
-        orientacao=textos["orientacao"],
+        orientacao=textos[_chave_da_orientacao(material, situacao)],
         rotulo_vaga=textos["vaga"],
         link=_link(material.url),
         rotulo_curriculo=textos["curriculo"],
@@ -208,33 +231,56 @@ def registrar_rotas(
             raise RegistroRecusado(JA_RESOLVIDA)
         return material
 
-    @aplicacao.post(rota + "/{ident}/aplicada", response_class=HTMLResponse)
-    def aplicada(ident: int) -> HTMLResponse:
-        textos = carregar("pendencias")["textos"]
+    async def enviados(requisicao: Request) -> dict[str, str] | None:
         try:
-            situacao, _ = pdf_aprovado(aberta(ident), curriculos)
+            return await ler_campos(requisicao, carregar("painel")["corpo_max_bytes"])
+        except corpo_grande:
+            return None
+
+    def grande_demais() -> PlainTextResponse:
+        http = carregar("painel")["http"]
+        return PlainTextResponse(
+            http["mensagens"]["corpo_grande"], status_code=http["status_corpo_grande"]
+        )
+
+    def mudou(material: Material, campos: dict[str, str]) -> bool:
+        atual = "" if material.aprovacao_id is None else str(material.aprovacao_id)
+        return campos.get("aprovacao_id") != atual
+
+    @aplicacao.post(rota + "/{ident}/aplicada", response_class=HTMLResponse)
+    async def aplicada(ident: int, requisicao: Request) -> Response:
+        textos = carregar("pendencias")["textos"]
+        campos = await enviados(requisicao)
+        if campos is None:
+            return grande_demais()
+        try:
+            material = aberta(ident)
+            if chave := impedimento(material):
+                return _recusa(chave)
+            if material.aprovacao_id is None:
+                return _resultado(textos[SEM_APROVACAO], "erro-form", 409)
+            if mudou(material, campos):
+                return _recusa("curriculo_mudou")
+            situacao, _ = pdf_aprovado(material, curriculos)
             if situacao != PDF_OK:
                 return _resultado(textos[situacao], "erro-form", 409)
-            materiais.marcar_aplicada(ident)
+            materiais.marcar_aplicada(ident, material.aprovacao_id)
         except RegistroRecusado as erro:
             return _recusa(erro.chave)
         return _resultado(textos["acoes"]["aplicada"], "detalhe")
 
     @aplicacao.post(rota + "/{ident}/descartar", response_class=HTMLResponse)
     async def descartar(ident: int, requisicao: Request) -> Response:
-        painel = carregar("painel")
         textos = carregar("pendencias")["textos"]["acoes"]
-        try:
-            campos = await ler_campos(requisicao, painel["corpo_max_bytes"])
-        except corpo_grande:
-            return PlainTextResponse(
-                painel["http"]["mensagens"]["corpo_grande"],
-                status_code=painel["http"]["status_corpo_grande"],
-            )
+        campos = await enviados(requisicao)
+        if campos is None:
+            return grande_demais()
         motivo = campos.get("motivo", "").strip()
-        maximo = painel["motivo_max_chars"]
+        maximo = carregar("painel")["motivo_max_chars"]
         try:
             material = aberta(ident)
+            if mudou(material, campos):
+                return _recusa("descarte_mudou")
             if not motivo or len(motivo) > maximo:
                 chave = "motivo_longo" if motivo else "motivo_vazio"
                 situacao, _ = pdf_aprovado(material, curriculos)

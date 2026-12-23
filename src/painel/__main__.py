@@ -33,7 +33,9 @@ def main(argv: Sequence[str] = ()) -> None:
         aplicacao = criar_app(
             repositorio=repositorio,
             curriculos=curriculos,
-            pendencias=MateriaisFicticios.de_arquivo(argumentos.ficticio, curriculos),
+            pendencias=MateriaisFicticios.de_arquivo(
+                argumentos.ficticio, curriculos, repositorio.resolver_pendencia
+            ),
             conteudo=ConteudoFicticio.de_arquivo(argumentos.ficticio),
         )
     uvicorn.run(aplicacao, host=configuracao["host_bind"], port=int(configuracao["porta"]))
