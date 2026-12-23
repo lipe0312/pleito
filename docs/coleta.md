@@ -49,6 +49,25 @@ desligada, vagas, únicas, completude média (campos de triagem preenchidos) e e
 `completude_minima`. A rodada não grava no banco: a gravação pede a linha da fonte em `fonte`
 (migration à parte).
 
+## Completar vaga sem descrição (F4.8)
+
+A vaga de alerta de email chega só com título, empresa e local. `make completar-vagas`
+(`src/coletor/complemento.py`) procura a mesma vaga nos boards públicos já conhecidos e copia a
+descrição. O site do alerta nunca é aberto. A ligação na rotina diária é passo à parte.
+
+- entram só vagas em `descoberta`, sem motivo de descarte e sem descrição
+- fontes em `complemento.fontes` (Greenhouse e Ashby), cada uma conferida pelos termos e pelo
+  `robots.txt`; Lever e Gupy estão proibidas
+- a empresa casa pelo nome normalizado igual ao board (ou ao `ats` de `empresas_alvo`); nome
+  parecido não casa e nenhum board é adivinhado
+- o título casa pelas palavras em comum, a partir de `similaridade_titulo_minima`; o local precisa
+  ser compatível; duas candidatas separadas por menos de `folga_minima` deixam a vaga como está
+- só a descrição é gravada, como texto e dado; o `hash_conteudo` continua o do alerta, para o
+  mesmo alerta repetido não virar outra linha
+- o link do ATS **não** substitui `vaga.url`: fica na `auditoria`
+  (`completar_descricao_pelo_ats`), com a fonte, o id no ATS e, se a vaga já existe no banco pela
+  fonte do ATS, o id dela. Levar esse link à tela é item à parte
+
 ## Acrescentar uma fonte
 
 1. entrada em `config/fontes.yaml`: `dominios`, `endpoint`, `termos` pendentes, `ativa: false`

@@ -37,6 +37,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   de `config/fontes.yaml`, `empresas_alvo`, descoberta por tentativa gravada como sugestão e
   relatório por fonte (`docs/coleta.md`); as três fontes seguem `ativa: false` até os termos serem
   lidos
+- [x] F4.8, `make completar-vagas` (`src/coletor/complemento.py`): vaga de alerta sem descrição
+  recebe a do board público da empresa no Greenhouse ou no Ashby; o link do ATS fica na
+  `auditoria`; sem migration; a ligação na rotina diária vem depois (`docs/coleta.md`)
 - [x] F4.2, funil de triagem em `src/triagem/` (duplicata, filtros, pré-nota sem IA, pontuação final
   só para as `vagas_pre_pontuadas_max` melhores acima de `pre_nota_minima_para_forte`, com cache por
   hash); sem migration, o motivo do descarte e a nota ficam em `vaga.motivo_descarte` e `vaga.nota`;

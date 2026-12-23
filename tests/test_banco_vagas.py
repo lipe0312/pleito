@@ -4,8 +4,10 @@ import uuid
 
 import pytest
 
+from src.coletor.complemento import ACAO, ATOR
+from src.coletor.complemento import _gravar as gravar_complemento
 from src.coletor.contratos import VagaBruta
-from src.coletor.repositorio import ResumoGravacao, gravar_vagas
+from src.coletor.repositorio import ResumoGravacao, gravar_vagas, vagas_sem_descricao
 from src.db.conexao import conectar
 
 ATAQUE = "'; DROP TABLE vagas; --"
@@ -16,6 +18,15 @@ def rotulo(banco):
     sufixo = uuid.uuid4().hex[:12]
     yield sufixo
     with banco.cursor() as cursor:
+        cursor.execute(
+            """
+            DELETE FROM pleito.auditoria
+            WHERE entidade = 'vaga' AND entidade_id IN (
+                SELECT id::text FROM pleito.vaga WHERE id_externo LIKE %s
+            )
+            """,
+            (f"teste-{sufixo}%",),
+        )
         cursor.execute("DELETE FROM pleito.vaga WHERE id_externo LIKE %s", (f"teste-{sufixo}%",))
         cursor.execute("DELETE FROM pleito.empresa WHERE nome_norm LIKE %s", (f"%{sufixo}%",))
     banco.commit()
@@ -154,3 +165,114 @@ def test_aplicacao_nao_atualiza_nem_apaga_empresa(banco, rotulo):
         with conectar("app") as conexao, conexao.cursor() as cursor:
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cursor.execute(comando, (f"%{rotulo}%",))
+
+
+def _alerta(rotulo: str, id_externo: str = "alerta") -> VagaBruta:
+    return _vaga(
+        rotulo,
+        id_externo,
+        fonte="linkedin_alertas",
+        url="https://www.linkedin.com/jobs/view/1",
+        descricao="",
+    )
+
+
+def _do_ats(rotulo: str) -> VagaBruta:
+    return _vaga(rotulo, "ats", url="https://boards.greenhouse.io/empresaficticia/jobs/2")
+
+
+def _completar(vaga_id: int, rotulo: str, descricao: str) -> bool:
+    with conectar("app") as conexao:
+        return gravar_complemento(conexao, vaga_id, _do_ats(rotulo), descricao)
+
+
+def _pendentes() -> set[int]:
+    with conectar("app") as conexao:
+        return {vaga.id for vaga in vagas_sem_descricao(conexao)}
+
+
+def _linha(banco, vaga: VagaBruta) -> tuple[int, str, str]:
+    with banco.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, descricao, url FROM pleito.vaga WHERE id_externo = %s", (vaga.id_externo,)
+        )
+        return cursor.fetchone()
+
+
+def _auditoria(banco, vaga_id: int) -> list[tuple]:
+    with banco.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT ator, acao, depois FROM pleito.auditoria
+            WHERE entidade = 'vaga' AND entidade_id = %s
+            """,
+            (str(vaga_id),),
+        )
+        return cursor.fetchall()
+
+
+def test_complemento_grava_descricao_e_auditoria_com_fonte_e_url(banco, rotulo):
+    alerta = _alerta(rotulo)
+    _gravar([alerta])
+    vaga_id = _linha(banco, alerta)[0]
+
+    assert _completar(vaga_id, rotulo, "descricao do ats") is True
+
+    assert _linha(banco, alerta) == (vaga_id, "descricao do ats", alerta.url)
+    ats = _do_ats(rotulo)
+    assert _auditoria(banco, vaga_id) == [
+        (
+            ATOR,
+            ACAO,
+            {
+                "fonte": "greenhouse",
+                "url": ats.url,
+                "id_externo": ats.id_externo,
+                "vaga_existente_id": None,
+            },
+        )
+    ]
+
+
+def test_complemento_nao_muda_vaga_completa_nem_fora_de_descoberta(banco, rotulo):
+    alerta = _alerta(rotulo)
+    triada = _vaga(rotulo, "triada", titulo="Estagio em Backend", descricao="")
+    _gravar([alerta, triada])
+    completa_id = _linha(banco, alerta)[0]
+    triada_id = _linha(banco, triada)[0]
+    with banco.cursor() as cursor:
+        cursor.execute("UPDATE pleito.vaga SET estado = 'triada' WHERE id = %s", (triada_id,))
+    banco.commit()
+    _completar(completa_id, rotulo, "primeira")
+
+    assert _completar(completa_id, rotulo, "segunda") is False
+    assert _completar(triada_id, rotulo, "segunda") is False
+
+    assert _linha(banco, alerta)[1] == "primeira"
+    assert _linha(banco, triada)[1] == ""
+    assert len(_auditoria(banco, completa_id)) == 1
+    assert _auditoria(banco, triada_id) == []
+
+
+def test_alerta_repetido_depois_do_complemento_nao_cria_linha_nem_apaga(banco, rotulo):
+    alerta = _alerta(rotulo)
+    _gravar([alerta])
+    vaga_id = _linha(banco, alerta)[0]
+    _completar(vaga_id, rotulo, "descricao do ats")
+
+    assert _gravar([alerta]).inseridas == 0
+    assert _gravar([_alerta(rotulo, "repostado")]).inseridas == 0
+
+    assert _contar(banco, rotulo) == 1
+    assert _linha(banco, alerta)[1] == "descricao do ats"
+
+
+def test_vaga_sai_das_pendentes_depois_do_complemento(banco, rotulo):
+    alerta = _alerta(rotulo)
+    _gravar([alerta])
+    vaga_id = _linha(banco, alerta)[0]
+    assert vaga_id in _pendentes()
+
+    _completar(vaga_id, rotulo, "descricao do ats")
+
+    assert vaga_id not in _pendentes()

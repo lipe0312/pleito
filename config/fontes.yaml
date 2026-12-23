@@ -200,3 +200,10 @@ empresas_alvo:
     ats: {}
   - nome: Sympla
     ats: {}
+
+complemento:
+  fontes: [greenhouse, ashby]
+  similaridade_titulo_minima: 0.9
+  folga_minima: 0.1
+  local_ignorado: [remoto, remote, hibrido, hybrid, presencial, onsite]
+  local_equivalencias: {brasil: brazil}
