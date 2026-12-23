@@ -19,7 +19,12 @@ MIGRACAO = Path("db/migrations/0005_versao_curriculo.sql")
 MIGRACAO_ORIGEM_AGENTE = Path("db/migrations/0006_origem_agente.sql")
 MIGRACAO_AGENTE = Path("db/migrations/0007_agente_e_familias.sql")
 DOC_BANCO = Path("docs/banco.md")
-FAMILIAS_ANTIGAS = {"backend", "dados", "fullstack", "ia"}
+FAMILIAS_ANTIGAS = {
+    "backend": "backend_arquitetura",
+    "dados": "dados_ml_ia",
+    "fullstack": "fullstack_frontend",
+    "ia": "dados_ml_ia",
+}
 
 
 def _familias_documentadas() -> dict[str, str]:
@@ -90,7 +95,7 @@ def test_origens_do_modulo_sao_as_do_enum_da_migration():
 
 def test_familias_da_migration_sao_as_da_config_e_a_troca_e_a_documentada():
     documentadas = _familias_documentadas()
-    assert set(documentadas) == FAMILIAS_ANTIGAS
+    assert documentadas == FAMILIAS_ANTIGAS
     texto = MIGRACAO_AGENTE.read_text(encoding="utf-8")
     achado = re.search(r"CREATE TYPE familia AS ENUM \(([^)]*)\)", texto)
     assert achado
