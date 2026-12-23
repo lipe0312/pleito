@@ -103,6 +103,8 @@ stateDiagram-v2
 - **Refação**: o motivo passa por `texto_limpo` (até `laco.motivo_max_chars`), é registrado em `historico.json` antes de qualquer chamada e entra no prompt como pedido confiável. Sem versão anterior, motivo vazio ou `laco.refacoes_max` atingido: `RefacaoRecusada`, nenhuma chamada.
 - **Esgotado**: estado `curriculo_invalido`, pendência `laco.categoria_pendencia` na tabela `pendencia` (sem schema novo) com os códigos da melhor tentativa (menos bloqueios) e o link `vagas/ID/tentativas/N`.
 
+- **Versão no banco**: a tentativa escolhida vira versão pelo serviço da seção seguinte. `make gerar` sempre registra; `executar_laco` sem `banco` só grava os arquivos, para currículo que não é de uma vaga (família). Se o banco falhar, a tentativa e o custo dela ficam em `tentativas/N`, mas nada é publicado na raiz da pasta.
+
 ### O que cada arquivo guarda (`dados/vagas/ID/`)
 
 | Arquivo | Conteúdo |
@@ -113,9 +115,46 @@ stateDiagram-v2
 | `tentativas/N/meta.json` | origem (`inicial`, `violacoes`, `descarte`, `melhoria`, `refacao`), modo, modelo, tier, versão e hash do prompt, custo e tokens, motivo da refação, passos de corte, resumo das regras, nota e critérios fracos |
 | `cv.tex`, `cv.pdf`, `validacao.json` | cópia da tentativa escolhida |
 | `diff.json` | slots que mudaram contra a versão anterior e os passos de corte |
-| `historico.json` | versões publicadas (tentativa, família, idioma, motivo, hash do PDF) e refações pedidas |
+| `historico.json` | versões publicadas (número e id do banco, tentativa, família, idioma, motivo, hash do PDF) e refações pedidas |
 
 `N` continua a contagem entre execuções: refação nunca apaga tentativa anterior. Reaproveitar o PDF da família quando a diferença é pequena (plano 4.4.2) ainda não existe.
+
+## Serviço de versão (F5.5)
+
+`src/gerador/servico.py` é o único caminho que cria versão: laço, tela (F5.2), chat (F5.3) e agente (F5.7) passam por ele, e um teste de arquitetura falha se outro arquivo chamar `registrar_versao` ou tiver um `INSERT` em `versao_curriculo`. Quem monta, valida, corta e compila é `src/gerador/avaliador.py`, o mesmo para todos.
+
+```python
+propor_versao(pedido, pasta, banco, slots, autor) -> VersaoCriada | PropostaRecusada
+```
+
+| Peça | O que é |
+| --- | --- |
+| `pedido` | `PedidoDeGeracao`: vaga, família, idioma, blocos, inventário e travado, carregados pelo servidor |
+| `pasta` | `dados/vagas/ID`; pasta de outra vaga levanta `ValueError` |
+| `banco` | `BancoDaVaga(vaga_id, abrir)`; `abrir` devolve uma conexão nova com o papel de quem chama, por exemplo `lambda: conectar("agente")` |
+| `slots` | o JSON do autor, **não confiável**, no contrato do início deste documento |
+| `autor` | `Autor(origem, modelo, prompt_versao, agente)`; quem preenche é o servidor, nunca o JSON do autor |
+| `VersaoCriada` | `id`, `numero`, `tentativa` e `repetida` |
+| `PropostaRecusada` | `codigos`, `detalhe` e `violacoes` |
+
+O laço usa a mesma publicação por `publicar_avaliacao`, que recusa (`VersaoNaoValidada`) o que o validador não aprovou.
+
+Ordem da conferência; as três primeiras não abrem o banco nem compilam:
+
+1. família e idioma da config; schema estrito; comando LaTeX no texto (`proposta.marcas_de_latex`); ids de bloco e bullet; tecnologia no inventário
+2. escape e montagem do `.tex`
+3. `validar_fonte`
+4. repetição: proposta igual à última versão da vaga devolve essa versão com `repetida=True`, sem compilar
+5. compilação, corte de página e `validar_curriculo`, em pasta temporária ao lado de `dados/vagas/ID`
+6. publicação com a trava da vaga
+
+Códigos de recusa: os do validador (`V1` a `V25`, ou o nome da regra sem código), `V10` para tecnologia fora do inventário, `V17` para comando LaTeX, `slots_invalidos`, `familia_desconhecida` e `idioma_nao_suportado`. `detalhe` é cortado em `laco.retorno.trecho_max_chars`. `detalhe` e `violacoes` podem repetir texto do autor: escape na tela e marque como não confiável antes de mandar a um modelo. No laço, LaTeX no texto da IA continua só escapado, como antes.
+
+- **Repetição**: a identidade é o hash de família, idioma e `.tex` montado, guardado em `validacao.proposta_sha256`. A comparação é só com a última versão: voltar a uma proposta mais antiga cria versão nova, porque só a última pode ser aprovada. Se o PDF da última sumiu ou mudou, a proposta é gerada de novo.
+- **Trava**: `pg_advisory_lock` por vaga, em conexão própria, só durante a publicação. Vale entre processos e o Postgres solta se o processo cair. Os números saem em sequência.
+- **Tudo ou nada**: `registrar_versao`, os arquivos e só então o commit. Falha em qualquer passo desfaz a transação, devolve os arquivos da raiz ao que eram e apaga a tentativa da proposta. Recusa não deixa arquivo. Erro do banco sobe como exceção, por exemplo versão de agente em vaga fechada (`CheckViolation`). Limite conhecido: processo morto entre gravar os arquivos e o commit deixa os arquivos à frente do banco. A próxima publicação regrava os arquivos da raiz, mas a linha sem versão no banco continua em `historico.json`.
+- **Caminho no banco**: `vagas/ID/tentativas/N/cv.pdf`, que não muda depois; o `cv.pdf` da raiz é a cópia da última versão.
+- **Estado da vaga**: o serviço não muda `vaga.estado`. O estado é responsabilidade do banco: levar a vaga a `aguardando_aprovacao` quando nasce uma versão fica para um trigger na migration do F5.2, igual para gerador, chat e agente.
 
 ## Onde ver (F3.4)
 
@@ -128,7 +167,7 @@ O detalhe mostra o `cv.pdf`, o `validacao.json` e o diff contra a família de me
 ## Como conferir
 
 ```bash
-.venv/bin/python -m pytest tests/test_gerador_esquema.py tests/test_gerador_sem_ia.py tests/test_gerador_ia.py tests/test_gerador_laco.py tests/test_gerador_laco_cli.py -q
+.venv/bin/python -m pytest tests/test_gerador_esquema.py tests/test_gerador_sem_ia.py tests/test_gerador_ia.py tests/test_gerador_laco.py tests/test_gerador_laco_cli.py tests/test_gerador_servico.py -q
 .venv/bin/python -m pytest -m latex tests/test_gerador_geracao_latex.py tests/test_gerador_laco_latex.py -q
 ```
 
