@@ -5,21 +5,36 @@ import base64
 import os
 import re
 import sys
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import getaddresses
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
+import psycopg
 
+from src.coletor.alertas_coleta import configuracao_coleta, contagem_por_tipo
 from src.config import carregar
+from src.db.conexao import ConfiguracaoBancoInvalida
 from src.email.configuracao import ConfiguracaoGmail, configuracao_gmail
 from src.email.gmail import ClienteGmail
 from src.email.keychain import Keychain
 from src.email.oauth import ClienteOAuth
 from src.email.rotulos import RotuloAusente
+from src.painel.links import dominio_do_link
+from src.painel.repositorio import (
+    RepositorioBanco,
+    RepositorioLeitura,
+    VagaDoDia,
+    VagasDoDia,
+    intervalo_do_dia,
+)
 
 PADRAO_DESTINO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 QUEBRAS = ("\r", "\n")
@@ -50,6 +65,17 @@ class ConfiguracaoResumo:
     corpo_varias: str
     comando: Mapping[str, str]
     erros: Mapping[str, str]
+    vagas_no_resumo: int
+    janela_emails_horas: int
+    texto_max_chars: int
+    textos: Mapping[str, str]
+    tipos_de_email: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class DiaDoResumo:
+    vagas: VagasDoDia | None
+    emails: Mapping[str, int] | None
 
 
 def _exigir_cabecalho(valor: str, erro: str) -> str:
@@ -78,6 +104,11 @@ def configuracao_resumo(dados: dict | None = None) -> ConfiguracaoResumo:
         corpo_varias=corpo["varias"],
         comando=dict(bruto["comando"]),
         erros=erros,
+        vagas_no_resumo=int(bruto["vagas_no_resumo"]),
+        janela_emails_horas=int(bruto["janela_emails_horas"]),
+        texto_max_chars=int(bruto["texto_max_chars"]),
+        textos=dict(corpo),
+        tipos_de_email=dict(bruto["tipos_de_email"]),
     )
 
 
@@ -98,6 +129,94 @@ def corpo_do_dia(prontas: int, cfg: ConfiguracaoResumo) -> str:
     return cfg.corpo_varias.format(total=prontas)
 
 
+def _linha_unica(texto: str, maximo: int) -> str:
+    visivel = "".join(
+        " " if unicodedata.category(caractere).startswith("C") else caractere
+        for caractere in texto
+    )
+    return " ".join(visivel.split())[:maximo]
+
+
+def _item_de_vaga(posicao: int, vaga: VagaDoDia, cfg: ConfiguracaoResumo) -> str:
+    painel = carregar("painel")
+    textos = cfg.textos
+    maximo = cfg.texto_max_chars
+    valido = dominio_do_link(vaga.url, painel["link_de_vaga"]["esquemas"]) is not None
+    item = textos["item"].format(
+        posicao=posicao,
+        titulo=_linha_unica(vaga.titulo, maximo),
+        empresa=_linha_unica(vaga.empresa or textos["sem_empresa"], maximo),
+        nota=textos["nota" if vaga.pontuada else "pre_nota"].format(nota=vaga.nota),
+        fonte=_linha_unica(vaga.fonte, maximo),
+        link=vaga.url if valido else textos["link_recusado"],
+    )
+    if not vaga.alertas:
+        return item
+    rotulos = painel["alertas_da_vaga"]
+    alertas = ", ".join(
+        rotulos[codigo]["rotulo"] if codigo in rotulos else _linha_unica(codigo, maximo)
+        for codigo in vaga.alertas
+    )
+    return f"{item}\n{textos['alertas'].format(alertas=alertas)}"
+
+
+def _bloco_de_vagas(do_dia: VagasDoDia | None, cfg: ConfiguracaoResumo) -> list[str]:
+    if do_dia is None:
+        return [cfg.textos["falha_vagas"]]
+    blocos = [corpo_do_dia(do_dia.total, cfg)]
+    mostradas = do_dia.vagas[: cfg.vagas_no_resumo]
+    blocos.extend(_item_de_vaga(posicao, vaga, cfg) for posicao, vaga in enumerate(mostradas, 1))
+    if any(not vaga.pontuada for vaga in mostradas):
+        blocos.append(cfg.textos["aviso_pre_nota"])
+    if do_dia.total > len(mostradas):
+        blocos.append(cfg.textos["mais"].format(total=do_dia.total - len(mostradas)))
+    return blocos
+
+
+def _bloco_de_emails(emails: Mapping[str, int] | None, cfg: ConfiguracaoResumo) -> str:
+    horas = cfg.janela_emails_horas
+    if emails is None:
+        return cfg.textos["falha_emails"]
+    if not emails:
+        return cfg.textos["sem_emails"].format(horas=horas)
+    linhas = [cfg.textos["emails"].format(horas=horas)]
+    linhas.extend(
+        cfg.textos["emails_tipo"].format(
+            tipo=cfg.tipos_de_email.get(tipo, _linha_unica(tipo, cfg.texto_max_chars)),
+            total=total,
+        )
+        for tipo, total in sorted(emails.items(), key=lambda item: (-item[1], item[0]))
+    )
+    return "\n".join(linhas)
+
+
+def texto_do_resumo(dia: DiaDoResumo, cfg: ConfiguracaoResumo) -> str:
+    blocos = [*_bloco_de_vagas(dia.vagas, cfg), _bloco_de_emails(dia.emails, cfg)]
+    return "\n\n".join(blocos)
+
+
+def ler_dia(
+    cfg: ConfiguracaoResumo,
+    agora: datetime | None = None,
+    repositorio: RepositorioLeitura | None = None,
+    registro: Path | None = None,
+) -> DiaDoResumo:
+    agora = agora or datetime.now(ZoneInfo(carregar("painel")["fuso"]))
+    repositorio = repositorio if repositorio is not None else RepositorioBanco("app")
+    try:
+        vagas = repositorio.vagas_do_dia(*intervalo_do_dia(agora), cfg.vagas_no_resumo)
+    except (psycopg.Error, ConfiguracaoBancoInvalida):
+        vagas = None
+    try:
+        emails = contagem_por_tipo(
+            registro or configuracao_coleta().caminho_registro,
+            agora - timedelta(hours=cfg.janela_emails_horas),
+        )
+    except (OSError, ValueError):
+        emails = None
+    return DiaDoResumo(vagas, emails)
+
+
 def exigir_so_o_destino(mensagem: EmailMessage, destino: str, cfg: ConfiguracaoResumo) -> None:
     variavel = cfg.variavel_destino
     if any(mensagem.get_all(nome) for nome in CABECALHOS_DE_DESTINATARIO):
@@ -110,12 +229,14 @@ def exigir_so_o_destino(mensagem: EmailMessage, destino: str, cfg: ConfiguracaoR
         raise DestinoRecusado(cfg.erros["destino_diferente"].format(variavel=variavel))
 
 
-def montar(variaveis: Mapping[str, str], cfg: ConfiguracaoResumo, prontas: int) -> EmailMessage:
+def montar(
+    variaveis: Mapping[str, str], cfg: ConfiguracaoResumo, dia: DiaDoResumo
+) -> EmailMessage:
     destino = destino_do_ambiente(variaveis, cfg)
     mensagem = EmailMessage(policy=policy.SMTP)
     mensagem["To"] = destino
     mensagem["Subject"] = cfg.assunto
-    mensagem.set_content(corpo_do_dia(prontas, cfg))
+    mensagem.set_content(texto_do_resumo(dia, cfg))
     exigir_so_o_destino(mensagem, destino, cfg)
     return mensagem
 
@@ -169,14 +290,7 @@ def _cliente_real(variaveis: Mapping[str, str], http: httpx.Client) -> ClienteRe
 
 
 def _leitor(cfg: ConfiguracaoResumo) -> argparse.ArgumentParser:
-    def contagem(valor: str) -> int:
-        total = int(valor)
-        if total < 0:
-            raise argparse.ArgumentTypeError(cfg.erros["contagem"])
-        return total
-
     leitor = argparse.ArgumentParser(description=cfg.comando["descricao"])
-    leitor.add_argument("--prontas", type=contagem, default=0)
     leitor.add_argument("--enviar", action="store_true")
     return leitor
 
@@ -190,18 +304,22 @@ def executar(
     argumentos: list[str],
     variaveis: Mapping[str, str],
     criar_cliente: Callable[[Mapping[str, str], httpx.Client], ClienteResumo] = _cliente_real,
+    ler: Callable[[ConfiguracaoResumo], DiaDoResumo] = ler_dia,
 ) -> int:
     cfg = configuracao_resumo()
     opcoes = _leitor(cfg).parse_args(argumentos)
     try:
-        mensagem = montar(variaveis, cfg, opcoes.prontas)
+        destino_do_ambiente(variaveis, cfg)
+        dia = ler(cfg)
+        mensagem = montar(variaveis, cfg, dia)
     except (DestinoRecusado, CabecalhoRecusado) as erro:
         return _recusar(cfg, erro, 2)
+    codigo_de_saida = 4 if dia.vagas is None else 0
     if not opcoes.enviar:
         print(cfg.comando["simulacao"].format(variavel=cfg.variavel_destino, rotulo=cfg.rotulo))
         print(cfg.comando["assunto"].format(assunto=cfg.assunto))
         print(mensagem.get_content().strip())
-        return 0
+        return codigo_de_saida
     try:
         with httpx.Client() as http:
             identificador = criar_cliente(variaveis, http).enviar_resumo(mensagem)
@@ -211,7 +329,7 @@ def executar(
         print(erro, file=sys.stderr)
         return 3
     print(cfg.comando["enviado"].format(rotulo=cfg.rotulo, id=identificador))
-    return 0
+    return codigo_de_saida
 
 
 def main() -> None:

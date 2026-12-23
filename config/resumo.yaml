@@ -1,10 +1,33 @@
 variavel_destino: PLEITO_EMAIL_DESTINO
 rotulo: prontas
 assunto: "pleito: resumo do dia"
+vagas_no_resumo: 3
+janela_emails_horas: 24
+texto_max_chars: 120
 corpo:
-  nenhuma: "Nenhuma vaga pronta hoje. Nada para revisar no painel."
-  uma: "1 vaga pronta para revisar no painel."
-  varias: "{total} vagas prontas para revisar no painel."
+  nenhuma: "Nenhuma vaga boa hoje."
+  uma: "1 vaga boa hoje."
+  varias: "{total} vagas boas hoje."
+  item: "{posicao}. {titulo} - {empresa}\n   {nota} · fonte {fonte}\n   {link}"
+  sem_empresa: Empresa não informada
+  nota: "nota {nota}"
+  pre_nota: "pré-nota {nota}, sem IA"
+  alertas: "   Atenção: {alertas}"
+  link_recusado: "link recusado: não é um endereço web válido"
+  aviso_pre_nota: "A pré-nota não checa golpe nem visto. Confira antes de clicar."
+  mais: "Há mais {total} na tela Hoje do painel (make painel)."
+  falha_vagas: "Não consegui ler as vagas no banco. Rode make banco-status e abra o painel."
+  emails: "Emails de plataforma nas últimas {horas} h:"
+  emails_tipo: "- {tipo}: {total}"
+  sem_emails: "Nenhum email de plataforma lido nas últimas {horas} h."
+  falha_emails: "Não consegui ler o registro dos emails de plataforma."
+tipos_de_email:
+  alerta_vaga: alertas com vaga
+  alerta_vazio: alertas sem vaga
+  retorno: retornos de candidatura
+  mensagem_recrutador: mensagens de recrutador
+  suspeito: suspeitos
+  outro: outros
 comando:
   descricao: "Monta o resumo do dia e, com --enviar, manda para o destino do .env"
   simulacao: "Simulação, nada enviado. Destino: {variavel}, rótulo: {rotulo}"
@@ -20,4 +43,4 @@ erros:
   rotulo_sem_chave: "rótulo {chave!r} não existe em config/rotulos.yaml (outros): adicione-o antes de enviar"
   rotulo_nao_aplicado: "resumo já enviado (id {id}), mas o rótulo {rotulo} não entrou: aplique-o à mão no Gmail e não rode de novo, senão o email sai duas vezes"
   assunto: "assunto vazio ou com quebra de linha em config/resumo.yaml: deixe uma linha só"
-  contagem: "a contagem de vagas prontas não pode ser negativa"
+  contagem: "a contagem de vagas boas não pode ser negativa"

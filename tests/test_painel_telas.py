@@ -150,7 +150,10 @@ def test_pagina_nao_tem_script_nem_estilo_inline_nem_origem_externa(cliente, rot
     assert not re.search(r"<style\b", texto)
     assert not re.search(r"\sstyle=", texto)
     assert not re.search(r"<[a-zA-Z][^>]*\son\w+\s*=", texto)
-    assert not re.search(r"""(?:src|href)=["']?(?:https?:)?//""", texto)
+    assert not re.search(r"""src=["']?(?:https?:)?//""", texto)
+    assert not re.search(r"""<link\b[^>]*href=["']?(?:https?:)?//""", texto)
+    for ancora in re.findall(r"""<a\b[^>]*href=["']https?://[^>]*>""", texto):
+        assert 'rel="noopener noreferrer"' in ancora
     assert "/assets/painel.css" in texto
     assert "default-src 'none'" in resposta.headers["content-security-policy"]
 
@@ -168,6 +171,12 @@ def test_pagina_entrega_o_token_csrf_ao_htmx(cliente, rota):
 
 
 class RepositorioQuebrado:
+    def vagas_do_dia(self, inicio, fim, limite):
+        raise RuntimeError("senha=segredo-que-nao-pode-vazar")
+
+    def descartes_do_dia(self, inicio, fim):
+        raise RuntimeError("senha=segredo-que-nao-pode-vazar")
+
     def eventos_do_dia(self, inicio, fim):
         raise RuntimeError("senha=segredo-que-nao-pode-vazar")
 
@@ -183,6 +192,9 @@ def test_falha_na_leitura_mostra_erro_sem_detalhe(rota):
     from src.db.conexao import ConfiguracaoBancoInvalida
 
     class SemBanco(RepositorioQuebrado):
+        def vagas_do_dia(self, inicio, fim, limite):
+            raise ConfiguracaoBancoInvalida("senha=segredo-que-nao-pode-vazar")
+
         def eventos_do_dia(self, inicio, fim):
             raise ConfiguracaoBancoInvalida("senha=segredo-que-nao-pode-vazar")
 
@@ -235,6 +247,10 @@ class CursorFalso:
         self.ultima = sql
 
     def fetchall(self):
+        if "split_part" in self.ultima:
+            return [("duplicata", 2)]
+        if "pleito.auditoria" in self.ultima:
+            return []
         if "pleito.pendencia" in self.ultima:
             return [(7, "captcha", "<b>x</b>", "Vaga A", "Empresa A", AGORA)]
         if "pleito.evento_email" in self.ultima and "LATERAL" not in self.ultima:

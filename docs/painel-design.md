@@ -112,3 +112,28 @@ fictícios; o PDF do preview é gerado em memória (`src/painel/ficticio.py`), n
 repositório. Aprovar ou rejeitar no preview só muda a memória do processo.
 O PDF embutido precisa de navegador com visualizador de PDF (Chrome, Safari); o Chromium headless
 mostra o quadro vazio.
+
+## Vagas do dia e resumo (implementado no F4.9)
+
+- **Ordem da tela Hoje:** Vagas boas de hoje, Descartadas hoje, Emails de hoje, Pendências abertas.
+- **Vaga boa:** coletada hoje (fuso de `config/painel.yaml`), em `triada` ou `pontuada`, sem motivo
+  de descarte e com nota a partir de `llm.pre_nota_minima_para_forte` (`config/limites.yaml`). A
+  lista mostra `limite_vagas_dia` linhas; a contagem da seção é o total.
+- **Linha de vaga:** título, empresa e fatos da vaga (nível, modelo, local, empresa alvo), fonte e
+  link original, motivo, alertas; nota à direita em número tabular com `pré-nota` ou `nota` embaixo.
+  Em 390 a nota continua à direita.
+- **Motivo:** vaga `pontuada` mostra a justificativa e os alertas gravados em `auditoria`
+  (`acao = pontuacao_final`); sem registro, a tela diz que não há motivo gravado. Vaga só `triada`
+  diz que é pré-nota sem IA e que golpe e visto não foram checados, porque a pré-nota não grava
+  motivo. A ausência de selo nela não quer dizer vaga segura.
+- **Link original:** só vira âncora com esquema de `link_de_vaga.esquemas`, com domínio, sem usuário,
+  espaço, barra invertida ou caractere de controle (`src/painel/links.py`). O texto do link mostra o
+  domínio de destino. Fora disso a tela diz que o link foi recusado e não repete o valor.
+- **Descartadas hoje:** uma linha por motivo com a quantidade, nunca a lista de vagas. Conta as vagas
+  coletadas hoje e descartadas; o banco não guarda a hora do descarte.
+- **Resumo por email:** texto puro (ADR 0024) com a contagem, as `vagas_no_resumo` primeiras (nota,
+  fonte, link, alertas), quantas ficaram de fora e os emails de plataforma por tipo nas últimas
+  `janela_emails_horas`. Título, empresa e fonte entram numa linha só, sem caractere de controle e
+  cortados em `texto_max_chars`. Se o banco não responde, o resumo diz que não conseguiu ler (nunca
+  "nenhuma vaga") e o comando sai com código 4. `make resumo` segue em dry-run, agora lendo o banco
+  com o papel da aplicação; a contagem manual `--prontas` saiu.

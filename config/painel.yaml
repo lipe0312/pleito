@@ -44,6 +44,9 @@ formato_dia: "%d/%m/%Y"
 limite_eventos_dia: 100
 limite_pendencias: 50
 limite_candidaturas: 300
+limite_vagas_dia: 10
+link_de_vaga:
+  esquemas: [https, http]
 rota_inicial: /hoje
 htmx:
   includeIndicatorStyles: false
@@ -121,6 +124,30 @@ tipos_evento:
   classificar: {rotulo: Para classificar, classe: atencao}
   suspeito: {rotulo: Suspeito, classe: erro}
 
+motivos_descarte:
+  duplicata: Repetida
+  funcao_fora_do_escopo: Função fora do escopo
+  senioridade_recusada: Senioridade fora do escopo
+  titulo_recusado: Título recusado
+  anos_acima_do_maximo: Pede anos demais de experiência
+  modelo_recusado: Modelo de trabalho fora do escopo
+  pais_fora_do_escopo: País fora do escopo
+  presencial_fora_da_regiao: Presencial fora da região
+  vaga_antiga: Vaga antiga
+  pre_nota_abaixo_do_minimo: Pré-nota abaixo do corte
+  pontuacao_invalida: Pontuação da IA inválida
+
+alertas_da_vaga:
+  possivel_golpe: {rotulo: Possível golpe, classe: erro}
+  exige_visto: {rotulo: Exige visto, classe: atencao}
+  senioridade_acima: {rotulo: Senioridade acima, classe: atencao}
+  texto_suspeito: {rotulo: Texto suspeito, classe: atencao}
+
+fatos_da_vaga:
+  senioridade: {estagio: Estágio, junior: Júnior, pleno: Pleno, senior: Sênior, indefinida: Nível não informado}
+  modelo: {remoto: Remoto, hibrido: Híbrido, presencial: Presencial, indefinido: Modelo não informado}
+  pais: {BR: Brasil, remoto_global: Qualquer país}
+
 textos:
   pagina: Pleito
   hoje:
@@ -129,6 +156,19 @@ textos:
     pendencias: Pendências abertas
     sem_eventos: Nenhum email de candidatura hoje.
     sem_pendencias: Nenhuma pendência aberta.
+    vagas: Vagas boas de hoje
+    sem_vagas: "Nenhuma vaga coletada hoje chegou ao corte de {corte}."
+    mais_vagas: "Mostrando as {mostradas} de maior nota, de {total}."
+    nota_pre: pré-nota
+    nota_final: nota
+    motivo_pre_nota: "Pré-nota, sem IA. Golpe e visto não foram checados."
+    sem_motivo: Nota sem motivo gravado.
+    empresa_alvo: Empresa alvo
+    fonte: "Fonte: {fonte}"
+    ver_vaga: "Abrir vaga em {dominio}"
+    link_recusado: "Link recusado: não é um endereço web válido."
+    descartes: Descartadas hoje
+    sem_descartes: Nenhuma vaga descartada hoje.
   candidaturas:
     titulo: Candidaturas
     vazio: Nenhuma candidatura em andamento. As vagas aparecem aqui depois do primeiro envio.
