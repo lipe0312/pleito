@@ -1,5 +1,5 @@
 ---
-versao: 1
+versao: 2
 ---
 # Tarefa
 
@@ -45,6 +45,23 @@ A vaga serve para escolher o que destacar dos blocos. Nunca cite o nome da empre
 ## Senioridade
 
 Os blocos definem o nível. Estes verbos só valem se o bloco já os usa: {{senioridade_verbos}}. Estas expressões só valem nas mesmas condições: {{senioridade_expressoes}}.
+
+## Autoelogio
+
+Escreva o que foi construído e feito, nunca como o candidato é. Adjetivo sobre si, vontade de aprender e paixão recusam o currículo, em qualquer texto livre.
+
+Exemplos fictícios:
+
+- Não entra: "Sou muito estudioso e apaixonado por tecnologia."
+- Entra: "Construí a API de um sistema fictício de agendamento, com as tecnologias do bloco."
+- Não entra: "Passionate developer, eager to learn."
+- Entra: "Built the API of a fictitious booking system with the technologies of the block."
+
+Expressões recusadas: {{autoelogio_expressoes}}.
+
+Também são recusados os adjetivos {{autoelogio_qualidades}} quando falam do candidato: depois de {{autoelogio_antes}} (com ou sem {{autoelogio_intensificadores}}) ou antes de {{autoelogio_depois}}.
+
+Espaço: experiências e projetos ocupam pelo menos {{proporcao_feito_minima}} do texto das seções. Sobre curto, o resto para o que foi feito. Cada frase do Sobre cita uma tecnologia, um projeto ou uma área que aparece nos blocos.
 
 ## Pontuação
 

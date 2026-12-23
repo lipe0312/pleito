@@ -75,6 +75,25 @@ class ConfiguracaoSobre(Estrito):
     frases_vazias: PorIdioma
 
 
+class Autoelogio(Estrito):
+    expressoes: PorIdioma
+    qualidades: PorIdioma
+    antes: PorIdioma
+    intensificadores: PorIdioma
+    depois: PorIdioma
+
+    def termos_do_idioma(self, idioma: str) -> list[str]:
+        qualidades = self.qualidades[idioma]
+        com_antes = [
+            " ".join(parte for parte in (antes, intensidade, qualidade) if parte)
+            for antes in self.antes[idioma]
+            for intensidade in ["", *self.intensificadores[idioma]]
+            for qualidade in qualidades
+        ]
+        com_depois = [f"{q} {depois}" for q in qualidades for depois in self.depois[idioma]]
+        return [*self.expressoes[idioma], *com_antes, *com_depois]
+
+
 class Pontuacao(Estrito):
     terminador_bullet: str
     separador_interno: Fragmento
@@ -113,6 +132,8 @@ class ConfiguracaoPadroes(Estrito):
     senioridade_inflada: SenioridadeInflada
     bullet: ConfiguracaoBullet
     sobre: ConfiguracaoSobre
+    autoelogio: Autoelogio
+    proporcao_feito_minima: float = Field(ge=0, le=1)
     termos_em_ingles_na_versao_pt: Lista
     pontuacao: Pontuacao
     foco_sobre: Annotated[dict[Identificador, PorIdioma], Field(min_length=1)]
@@ -132,6 +153,11 @@ class ConfiguracaoPadroes(Estrito):
             self.senioridade_inflada.verbos,
             self.senioridade_inflada.expressoes,
             self.sobre.frases_vazias,
+            self.autoelogio.expressoes,
+            self.autoelogio.qualidades,
+            self.autoelogio.antes,
+            self.autoelogio.intensificadores,
+            self.autoelogio.depois,
             *self.foco_sobre.values(),
         ]
         if any(set(lista) != esperado for lista in por_idioma):

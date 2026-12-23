@@ -49,6 +49,25 @@ sobre:
     pt: [apaixonado por tecnologia, proativo, dinâmico, em busca de novos desafios, trabalho em equipe]
     en: [passionate about technology, proactive, dynamic, seeking new challenges, team player]
 
+autoelogio:
+  expressoes:
+    pt: [estudioso, estudiosa, apaixonado, apaixonada, paixão por, autodidata, esforçado, esforçada, comunicativo, comunicativa, entusiasta, vontade de aprender, sede de aprender, sede de conhecimento, facilidade para aprender, facilidade de aprendizado, disposto a aprender, disposta a aprender, gosto de aprender, busco aprender, sempre aprendendo, aprendo rápido, amo aprender, amo programar]
+    en: [studious, passionate, passion for, eager to learn, willing to learn, love to learn, love learning, quick learner, fast learner, always learning, thirst for knowledge, hardworking, hard working, self motivated, self taught, highly motivated, highly dedicated, team player, enthusiast, enthusiastic, detail oriented, results driven, results oriented]
+  qualidades:
+    pt: [proativo, proativa, dinâmico, dinâmica, dedicado, dedicada, motivado, motivada, curioso, curiosa, organizado, organizada, criativo, criativa, comprometido, comprometida]
+    en: [proactive, dynamic, dedicated, motivated, curious, creative, organized, committed]
+  antes:
+    pt: [sou, pessoa, profissional, desenvolvedor, desenvolvedora, engenheiro, engenheira, estudante]
+    en: [i am, i am a, i am an, i'm, i'm a, i'm an]
+  intensificadores:
+    pt: [muito, bastante, extremamente, altamente, super]
+    en: [very, highly, extremely, really]
+  depois:
+    pt: [por natureza]
+    en: [developer, engineer, student, professional, person, individual, by nature]
+
+proporcao_feito_minima: 0.65
+
 termos_em_ingles_na_versao_pt: [Machine Learning, deep learning, full stack, backend, frontend, pipeline, embeddings]
 
 pontuacao:

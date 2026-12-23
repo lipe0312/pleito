@@ -131,6 +131,10 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   blocos), nunca versionados; termo do vocabulário não vira cópia, tecnologia nova nem senioridade
   inflada; `make validador-calibrar` mede falso positivo e falso negativo por regra sobre o
   conjunto do F2.4 contra as metas de `calibracao` (detalhes em `docs/validador.md`)
+- [x] F2.9, autoelogio (adjetivo sobre si, vontade de aprender, paixão) bloqueia em qualquer texto
+  do currículo, pt e en (V23, lista em `autoelogio` de `config/padroes_curriculo.yaml`); frase do
+  Sobre sem âncora nos blocos (V24) e experiências e projetos abaixo de `proporcao_feito_minima`
+  (V25) saem como indício; `prompts/gerar_slots.md` na versão 2 (`docs/curriculo-padroes.md`)
 - [x] F3.0, padrões escritos do currículo em `config/padroes_curriculo.yaml` (validado por pydantic,
   `src/padroes/`) e `docs/curriculo-padroes.md`; `prompts/gerar_slots.md` versionado, montado a
   partir do yaml (versão e hash graváveis por tentativa, vaga só dentro da marcação de dado não

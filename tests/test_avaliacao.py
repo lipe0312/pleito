@@ -77,7 +77,7 @@ def test_cliente_correto_aprova_o_tier_e_o_relatorio_tem_todos_os_campos(tmp_pat
     assert relatorio["modo"] == "offline"
     assert relatorio["modelo"] == carregar("modelos")["tiers"]["forte"]["modelo"]
     assert relatorio["versao_conjunto"].startswith(f"v{CONFIG.versao_conjunto}-")
-    assert relatorio["versoes_prompt"] == {"escrita_slots": ["gerar_slots_v1"]}
+    assert relatorio["versoes_prompt"] == {"escrita_slots": ["gerar_slots_v2"]}
     assert relatorio["taxa_aprovacao"] == 1.0
     assert set(relatorio["taxa_por_regra"].values()) == {1.0}
     assert "paginas" not in relatorio["taxa_por_regra"]

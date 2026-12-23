@@ -1,6 +1,6 @@
 # Padrões de escrita do currículo
 
-Este documento diz como o currículo gerado deve ser escrito: a regra, o porquê e um exemplo bom e um ruim, todos fictícios. As listas e os números (verbos, tamanhos, ordem de corte, pesos) vivem uma vez só, em `config/padroes_curriculo.yaml`, e aqui aparecem só pela chave. O prompt (`prompts/gerar_slots.md`), o validador (V20 e V21, F2.5) e a rubrica de qualidade (F3.3) leem o mesmo arquivo, então não existe uma versão do prompt e outra do validador.
+Este documento diz como o currículo gerado deve ser escrito: a regra, o porquê e um exemplo bom e um ruim, todos fictícios. As listas e os números (verbos, tamanhos, ordem de corte, pesos) vivem uma vez só, em `config/padroes_curriculo.yaml`, e aqui aparecem só pela chave. O prompt (`prompts/gerar_slots.md`), o validador (V20, V21 e V23 a V25) e a rubrica de qualidade (F3.3) leem o mesmo arquivo, então não existe uma versão do prompt e outra do validador.
 
 Fontes: guia de adaptação pessoal (fora do git, só a regra abstrata veio para cá), `docs/PLANO.md` seções 7 e 8.1 e ADR 0007.
 
@@ -64,6 +64,17 @@ O Sobre é reescrito sempre: quem é, o que já construiu e o foco de atuação,
 - Bom [sobre] (fictício, família backend): "Desenvolvedor backend focado em APIs e dados relacionais, com experiência em serviços de gestão de estoque para empresas de exemplo, usando Python e PostgreSQL em ambientes conteinerizados. Já construiu APIs REST com testes automatizados e contratos documentados, e busca vagas de backend em que o desenho de dados e a clareza dos serviços sejam parte do trabalho."
 - Ruim [sobre] (fictício, família backend): "Profissional proativo e dinâmico, apaixonado por tecnologia, em busca de novos desafios."
 
+## Autoelogio e espaço para o que foi feito
+
+Adjetivo sobre si, vontade de aprender e paixão gastam linha e não provam nada. O texto diz o que foi construído; quem lê tira a conclusão. A lista vive em `autoelogio` e o validador (V23) a aplica, em pt e en, a todo texto do corpo (Sobre, disciplinas, bullets), sem distinguir acento, caixa ou espaço. A recusa não tem exceção para o vocabulário do currículo: se o próprio bloco aprovado traz autoelogio, o modo sem IA também é recusado e o bloco precisa ser reescrito.
+
+Para não pegar termo técnico, a lista tem duas formas. `autoelogio.expressoes` recusam sozinhas. `autoelogio.qualidades` (palavras que também são técnicas) só recusam quando falam da pessoa: depois de `antes`, com ou sem um `intensificadores` no meio, ou antes de `depois`. Por isso "servidor dedicado", "programação dinâmica" e "monitoramento proativo" passam.
+
+- Bom (fictício): "Construí a API de um sistema de estoque de exemplo e os testes que a cobrem."
+- Ruim (fictício): "Sou muito estudioso e tenho vontade de aprender."
+
+Cada frase do Sobre cita uma tecnologia do inventário, um projeto ou um termo de área que está nas experiências e projetos (o Sobre aprovado não conta como prova de si mesmo); sem isso é indício (V24). As palavras que não servem de âncora ficam em `conteudo.ancora_do_sobre` de `config/validador.yaml`. Experiências e projetos ocupam ao menos `proporcao_feito_minima` do texto das seções; abaixo é indício (V25). Indício nunca recusa.
+
 ## 9. Rubrica de qualidade
 
 Pesos em `rubrica.criterios` (somam 1; nota mínima em `rubrica.nota_minima`). Cada critério vai de 0 a 1 e o total é a soma ponderada. A rubrica só mede; aplicá-la no laço de geração é o F3.3.
@@ -87,6 +98,8 @@ Pesos em `rubrica.criterios` (somam 1; nota mínima em `rubrica.nota_minima`). C
 | senioridade | `senioridade_inflada` | prompt, V21, rubrica |
 | pontuação | `pontuacao` | prompt, V20 |
 | Sobre e seções | `sobre`, `foco_sobre`, `ordem_secoes`, `secoes_proibidas` | prompt, rubrica, V14 |
+| autoelogio | `autoelogio` | prompt, V23 |
+| espaço para o que foi feito | `proporcao_feito_minima` | prompt, V25 |
 | rubrica | `rubrica` | F3.3 |
 
 O prompt tem versão (`prompts/gerar_slots.md`, cabeçalho `versao`); cada tentativa grava a versão e o hash do texto montado. Os blocos e o inventário entram no prompt como fatos do sistema; o texto da vaga entra só dentro da marcação de dado não confiável de `marcacao`, e marcações forjadas dentro da vaga ou dos blocos são trocadas por um texto neutro.
