@@ -93,6 +93,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   `dados/agendamento/`, sem instalar; o executor aplica `retry_ao_acordar` e registra cada
   execução, recuperação ou perda em `dados/agendamento/execucoes.json`; instalação e `pmset` são
   manuais (`docs/agendamento.md`, M3)
+- [x] FM.1, monitor das janelas em `src/agendamento/monitor.py` (`make monitor`): lê o registro de
+  execução e avisa, uma vez por janela, quando o resumo não saiu ou o registro está ruim; dry-run
+  por padrão, textos em `config/monitor.yaml`
 - [x] F2.1, currículo base decomposto em blocos e inventário por `make conteudo`, lendo o guia
   de `PLEITO_GUIA` e gravando em `dados/conteudo/` (fora do git, ADR 0021); template (F2.2)
   pendente

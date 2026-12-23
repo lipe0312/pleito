@@ -23,6 +23,26 @@ def ler_registro(caminho: Path) -> list[dict]:
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
+def _conferir_entrada(entrada: dict) -> None:
+    if not isinstance(entrada["rotina"], str) or not isinstance(entrada["status"], str):
+        raise TypeError
+    datetime.fromisoformat(entrada["em"])
+    if entrada["janela"] is not None:
+        datetime.fromisoformat(entrada["janela"])
+
+
+def ler_execucoes(caminho: Path) -> list[dict]:
+    entradas = ler_registro(caminho)
+    try:
+        if not isinstance(entradas, list):
+            raise TypeError
+        for item in entradas:
+            _conferir_entrada(item)
+    except (TypeError, KeyError) as erro:
+        raise ValueError("registro de execucao mal formado") from erro
+    return entradas
+
+
 def gravar_registro(caminho: Path, entradas: list[dict]) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     temporario = caminho.with_name(caminho.name + ".tmp")
@@ -56,7 +76,13 @@ def entrada(rotina: Rotina, janela: str | None, agora: datetime, status: str, re
 
 
 def executar(cfg: Agendamento, registro: Path, agora: datetime, corredor: Corredor) -> None:
-    entradas = ler_registro(registro)
+    try:
+        entradas = ler_execucoes(registro)
+    except ValueError:
+        for rotina in cfg.rotinas:
+            if rotina.nome == cfg.socorro:
+                corredor(rotina)
+        raise
     tolerancia = timedelta(minutes=cfg.tolerancia_min)
     for rotina in cfg.rotinas:
         if rotina.horario:

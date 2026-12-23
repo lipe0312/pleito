@@ -102,6 +102,10 @@ resumo:
 agendamento-plist:
 	$(PY) -m src.agendamento.plist $(ARGS)
 
+.PHONY: monitor
+monitor:
+	$(PY) -m src.agendamento.monitor $(ARGS)
+
 avaliar:
 	@test -n "$(TIER)" || (echo "use: make avaliar TIER=forte [ARGS=--real]" && exit 2)
 	$(PY) -m src.avaliacao --tier $(TIER) $(ARGS)

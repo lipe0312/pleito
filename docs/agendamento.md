@@ -21,6 +21,29 @@ inventário ou com a triagem quebrada ela fica registrada como `falha`. Com `sis
 desligado fica como `ok`, e o `agendamento.log` diz "pulada, sistema desligado". O relatório sai no
 mesmo log.
 
+## Monitor das janelas
+
+`make monitor` roda como última rotina, no horário `horarios.monitor`. Ele só lê o registro e
+avisa; nunca roda de novo a rotina que falhou. Ele confere se a rotina rodou, não se o email
+chegou: enquanto a rotina `resumo` estiver em dry-run, `ok` no registro não quer dizer enviado.
+
+- Rotinas vigiadas e quantos dias para trás ele confere: `rotinas` e `dias_conferidos` em
+  `config/monitor.yaml`. Só entra rotina de horário fixo.
+- Uma janela conta como perdida quando não há execução `ok` naquele dia e já passaram
+  `timeout_min` mais `tolerancia_min` do horário. Dias anteriores à primeira linha do registro
+  não contam.
+- Cada janela gera no máximo um aviso. O que já foi avisado fica em
+  `dados/agendamento/avisos.json`.
+- Registro ausente, vazio ou corrompido vira um aviso próprio, uma vez até voltar ao normal. Com
+  o registro corrompido, o executor roda só o monitor e para com erro. Se o arquivo sumir, o
+  executor recria o registro antes de o monitor rodar; esse caso só aparece em `make monitor`
+  rodado à mão.
+- O envio segue a ADR 0024: dry-run por padrão, só para `PLEITO_EMAIL_DESTINO`, com o mesmo
+  rótulo do resumo. Para enviar de verdade, rode `make monitor ARGS=--enviar` ou acrescente
+  `"ARGS=--enviar"` ao `comando` da rotina `monitor` em `config/limites.yaml`.
+
+Limite: com o Mac desligado o monitor também não roda. O aviso só sai quando o Mac voltar.
+
 ## Instalação manual (item M3)
 
 1. `make agendamento-plist`

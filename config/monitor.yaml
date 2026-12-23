@@ -1,0 +1,39 @@
+rotinas: [resumo]
+dias_conferidos: 3
+avisados: dados/agendamento/avisos.json
+formato_janela: "%d/%m %H:%M"
+janela:
+  assunto: "pleito: o resumo não saiu"
+  linha: "- {rotina} de {janela}: {motivo}"
+  corpo: |
+    Janela sem resumo:
+    {linhas}
+
+    Confira o log em {log} e abra o painel. O monitor só avisa: ele não roda a rotina de novo.
+  motivos:
+    falha: "a rotina terminou com erro; confira a caixa antes de reenviar, porque o resumo pode ter saído sem o rótulo"
+    timeout: "a rotina estourou o tempo limite"
+    perdida: "a janela não rodou; o Mac pode ter estado dormindo"
+    sem_registro: "não há registro de execução"
+registro_ruim:
+  assunto: "pleito: registro de execução com problema"
+  problemas:
+    ausente: |
+      O registro de execução não existe: {caminho}
+      Confira se o agendamento está instalado (docs/agendamento.md) e veja o log em {log}.
+    vazio: |
+      O registro de execução está vazio: {caminho}
+      Nenhuma rotina foi registrada. Confira o agendamento (docs/agendamento.md) e o log em {log}.
+    corrompido: |
+      Não deu para ler o registro de execução: {caminho}
+      Renomeie o arquivo. No próximo disparo o executor cria um registro novo; veja o log em {log}.
+comando:
+  descricao: "Avisa janela sem resumo; sem --enviar, só mostra o aviso"
+  sem_aviso: "nenhum aviso novo"
+  simulacao: "Simulação, nada enviado. Destino: {variavel}. Para enviar de verdade, rode com --enviar."
+  assunto: "assunto: {assunto}"
+  enviado: "aviso enviado (id {id})"
+  recusado: "aviso recusado: {erro}"
+  sem_rotulo: "aviso enviado (id {id}), mas o rótulo {rotulo} não foi aplicado: aplique-o à mão no Gmail"
+erros:
+  assunto: "assunto vazio ou com quebra de linha em config/monitor.yaml: deixe uma linha só"
