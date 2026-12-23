@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 from pathlib import Path
 
 import httpx
@@ -12,6 +13,7 @@ from src.coletor.complemento import completar_vagas
 from src.coletor.contratos import VagaBruta
 from src.coletor.repositorio import gravar_vagas
 from src.config import carregar
+from src.db.flags import SistemaDesativado
 
 RAIZ = Path(__file__).resolve().parent.parent
 GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true"
@@ -404,6 +406,25 @@ def test_sem_auditoria_a_descricao_nao_fica(rede):
 def test_make_completar_vagas_chama_o_script():
     makefile = (RAIZ / "Makefile").read_text(encoding="utf-8")
     assert "\ncompletar-vagas:\n\t$(PY) scripts/completar_vagas.py" in makefile
+
+
+def test_comando_manual_nao_roda_com_o_sistema_desligado(monkeypatch, capsys):
+    caminho = RAIZ / "scripts" / "completar_vagas.py"
+    spec = importlib.util.spec_from_file_location("completar_vagas_script", caminho)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    abertas = []
+
+    def desligado():
+        raise SistemaDesativado("desligado")
+
+    monkeypatch.setattr(script, "exigir_sistema_ativo", desligado)
+    monkeypatch.setattr(script, "conectar", abertas.append)
+
+    script.main()
+
+    assert abertas == []
+    assert "sistema desligado" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("sql", ["SQL_SEM_DESCRICAO", "SQL_COMPLETAR"])

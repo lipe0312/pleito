@@ -7,9 +7,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.coletor.complemento import completar_vagas
 from src.db.conexao import conectar
+from src.db.flags import SistemaDesativado, exigir_sistema_ativo
+from src.triagem.rotina import SISTEMA_DESLIGADO
 
 
 def main() -> None:
+    try:
+        exigir_sistema_ativo()
+    except SistemaDesativado:
+        print(SISTEMA_DESLIGADO)
+        return
     with conectar("app") as conexao:
         resumo = completar_vagas(conexao)
     print(

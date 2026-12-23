@@ -15,6 +15,8 @@ o código só traduz a resposta em `VagaBruta`.
 - 429: até `rede.tentativas` (`config/limites.yaml`) tentativas; entre elas espera
   `backoff_429.base_s` dobrando a cada vez, no máximo `backoff_429.max_s`; o `Retry-After` pode
   alongar a espera, nunca passar do teto. Acabadas as tentativas, a fonte devolve o 429 como erro.
+- fonte com `intervalo_min_entre_consultas` faz uma requisição só por rodada: não repete em 429 e
+  não segue redirect, e o 3xx aparece como erro no relatório
   Fonte com `intervalo_min_entre_consultas` faz uma tentativa só, porque o termo limita a consulta
 
 ## Fontes de ATS por empresa (F4.6)

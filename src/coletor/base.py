@@ -161,9 +161,12 @@ class ColetorHttp:
             espera = max(espera, min(pedido, teto))
         return espera
 
-    def _tentativas(self) -> int:
+    def _consulta_unica(self) -> bool:
         fonte = carregar("fontes").get("fontes", {}).get(self.slug) or {}
-        if fonte.get("intervalo_min_entre_consultas"):
+        return bool(fonte.get("intervalo_min_entre_consultas"))
+
+    def _tentativas(self) -> int:
+        if self._consulta_unica():
             return 1
         return int(carregar("limites")["rede"]["tentativas"])
 
@@ -189,7 +192,7 @@ class ColetorHttp:
             self._limitador.esperar()
             resposta = self._client.get(atual, follow_redirects=False)
             destino = resposta.headers.get("location")
-            if not resposta.is_redirect or not destino:
+            if self._consulta_unica() or not resposta.is_redirect or not destino:
                 return resposta
             atual = str(resposta.url.join(destino))
         raise ValueError(f"redirecionamentos acima do limite de {limite}")

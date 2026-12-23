@@ -403,6 +403,23 @@ def test_board_com_timeout_aparece_no_relatorio_da_rodada(monkeypatch, tmp_path)
     assert por_fonte(feita)["greenhouse"].erros == ["quebrado: ReadTimeout: estourou"]
 
 
+@pytest.mark.parametrize(("fonte", "seguidos"), [("jobicy", 0), ("remotive", 1)])
+def test_redirect_so_e_seguido_em_fonte_sem_intervalo_entre_consultas(
+    monkeypatch, tmp_path, fonte, seguidos
+):
+    aplicar(monkeypatch, configuracao([fonte]))
+    url = {"jobicy": URL_JOBICY, "remotive": URL_REMOTIVE}[fonte]
+    corpo = {"jobicy": JOBICY, "remotive": REMOTIVE}[fonte]
+    destino = f"https://{fonte}.com/outro-caminho"
+    with respx.mock(assert_all_called=False) as mock:
+        robots(mock, f"{fonte}.com")
+        origem = mock.get(url).respond(301, headers={"location": destino})
+        novo = mock.get(destino).respond(200, json=corpo)
+        feita = rodada_de(Memoria(), tmp_path)
+    assert (origem.call_count, novo.call_count) == (1, seguidos)
+    assert bool(por_fonte(feita)[fonte].erros) is not bool(seguidos)
+
+
 @pytest.mark.parametrize(("fonte", "tentativas"), [("jobicy", 1), ("remotive", 3)])
 def test_429_so_repete_em_fonte_sem_intervalo_entre_consultas(
     monkeypatch, tmp_path, fonte, tentativas
@@ -557,6 +574,39 @@ def test_main_completa_a_vaga_de_alerta_antes_de_triar(monkeypatch, tmp_path, ca
     assert criados[0].descartes == {}
     assert "complemento completadas=1 sem_par=0 ambiguas=0 ja_existentes=0 falhas=-" in saida
     assert "remotive novas=1" in saida
+
+
+def sistema_desligado() -> None:
+    raise SistemaDesativado("desligado")
+
+
+def test_main_com_sistema_desligado_nao_consulta_nem_grava(monkeypatch, tmp_path, capsys):
+    banco, criados = preparar_main(monkeypatch, tmp_path, RepositorioDoBanco)
+    monkeypatch.setattr(rotina, "exigir_sistema_ativo", sistema_desligado)
+    banco.nova_vaga(titulo="Estagio em Backend", local="Remote")
+
+    with respx.mock(assert_all_called=False) as mock:
+        saida = rodar_main(mock)
+        assert len(mock.calls) == 0
+
+    assert saida == 0
+    assert "pulada, sistema desligado" in capsys.readouterr().out
+    assert criados == []
+    assert banco.vagas[0]["descricao"] == ""
+
+
+def test_falha_ao_ler_a_chave_do_sistema_encerra_antes_da_coleta(monkeypatch, tmp_path):
+    aplicar(monkeypatch, configuracao(["remotive"]))
+
+    def sem_banco() -> None:
+        raise RuntimeError("banco fora")
+
+    with respx.mock(assert_all_called=False) as mock:
+        robots(mock, "remotive.com")
+        mock.get(URL_REMOTIVE).respond(200, json=REMOTIVE)
+        with pytest.raises(RuntimeError, match="banco fora"):
+            rodada_de(Memoria(), tmp_path, verificar_ativo=sem_banco)
+        assert len(mock.calls) == 0
 
 
 def test_main_com_funil_quebrado_imprime_o_relatorio_e_desfaz(monkeypatch, tmp_path, capsys):
