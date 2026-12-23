@@ -8,12 +8,26 @@ import httpx
 
 from src.coletor.base import ColetorHttp, inferir_modelo, inferir_senioridade, registrar
 from src.coletor.conformidade import DominioNaoPermitido
-from src.coletor.contratos import MotivoNoGo, ResultadoColeta
+from src.coletor.contratos import MotivoNoGo, ResultadoColeta, VagaBruta
 from src.config import carregar
 
 API = "https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true"
 TAGS = re.compile(r"<[^>]+>")
-FALHAS_DE_BOARD = (httpx.HTTPError, DominioNaoPermitido, json.JSONDecodeError, UnicodeDecodeError)
+CAMPOS_DE_TEXTO = ("id_externo", "url", "titulo", "descricao", "local")
+FORA_DO_FORMATO = "resposta fora do formato"
+
+
+class FormatoInesperado(ValueError):
+    pass
+
+
+FALHAS_DE_BOARD = (
+    httpx.HTTPError,
+    DominioNaoPermitido,
+    json.JSONDecodeError,
+    UnicodeDecodeError,
+    FormatoInesperado,
+)
 
 
 def limpar_html(bruto: str) -> str:
@@ -51,6 +65,16 @@ def parse_jobs(payload: dict, board: str, coletor: ColetorHttp) -> list:
     return vagas
 
 
+def traduzir_board(traduzir, payload, board: str, coletor: ColetorHttp) -> list[VagaBruta]:
+    try:
+        vagas = traduzir(payload, board, coletor)
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise FormatoInesperado(FORA_DO_FORMATO) from exc
+    if not all(isinstance(getattr(v, c), str) for v in vagas for c in CAMPOS_DE_TEXTO):
+        raise FormatoInesperado(FORA_DO_FORMATO)
+    return vagas
+
+
 def percorrer_boards(
     coletor: ColetorHttp,
     resultado: ResultadoColeta,
@@ -69,7 +93,7 @@ def percorrer_boards(
             if resposta.status_code != 200:
                 resultado.evidencia[board] = f"status {resposta.status_code}"
                 continue
-            encontradas = traduzir(resposta.json(), board, coletor)
+            encontradas = traduzir_board(traduzir, resposta.json(), board, coletor)
         except FALHAS_DE_BOARD as erro:
             sem_rede = sem_rede or isinstance(erro, httpx.HTTPError)
             falhas = resultado.evidencia.setdefault("falhas", {})

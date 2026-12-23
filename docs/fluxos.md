@@ -254,6 +254,10 @@ sequenceDiagram
   participant F as fontes de rodada_diaria.fontes
   participant DB as Postgres papel pleito_app
   L->>R: make descobrir no horário descoberta
+  R->>DB: sistema_ativo ligado?
+  alt desligado
+    R-->>L: pulada, sistema desligado, sem requisição nem escrita
+  end
   loop cada fonte
     R->>R: termos coletáveis e frequência liberada
     alt recusada ou cedo demais
@@ -263,9 +267,11 @@ sequenceDiagram
       R->>DB: INSERT das vagas novas e commit da fonte
     end
   end
+  R->>F: complemento: boards públicos para vaga de alerta sem descrição
+  R->>DB: UPDATE da descrição e auditoria
   R->>R: lê o inventário de dados/conteudo
   R->>DB: funil: duplicata, filtros e pré-nota sobre as vagas pendentes
-  alt tier ligado e sistema_ativo ligado
+  alt tier ligado
     R->>R: pontuação final pelo roteador (R5)
   else
     R-->>R: vagas ficam triada com pré-nota, nenhuma chamada ao roteador

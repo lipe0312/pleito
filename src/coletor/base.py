@@ -161,8 +161,14 @@ class ColetorHttp:
             espera = max(espera, min(pedido, teto))
         return espera
 
+    def _tentativas(self) -> int:
+        fonte = carregar("fontes").get("fontes", {}).get(self.slug) or {}
+        if fonte.get("intervalo_min_entre_consultas"):
+            return 1
+        return int(carregar("limites")["rede"]["tentativas"])
+
     def _buscar(self, url: str) -> httpx.Response:
-        tentativas = int(carregar("limites")["rede"]["tentativas"])
+        tentativas = self._tentativas()
         for tentativa in range(tentativas):
             resposta = self._buscar_uma_vez(url)
             if resposta.status_code != 429 or tentativa == tentativas - 1:

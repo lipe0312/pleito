@@ -112,3 +112,48 @@ def test_robots_que_proibe_o_destino_do_redirect_nao_e_engolido(monkeypatch):
         assert not terceiro.called
     assert "robots" in resultado.erro
     assert [v.empresa for v in resultado.vagas] == ["primeiro"]
+
+
+def _vaga_com(payload, board: str, **campos) -> dict:
+    return {"jobs": [{**payload(board)["jobs"][0], **campos}]}
+
+
+FORA_DO_FORMATO = {
+    "greenhouse": {
+        "jobs_nulo": {"jobs": None},
+        "lista_no_topo": [1, 2],
+        "vaga_texto": {"jobs": ["x"]},
+        "local_texto": _vaga_com(_payload_greenhouse, "segundo", location="Recife"),
+        "local_numerico": _vaga_com(_payload_greenhouse, "segundo", location={"name": 5}),
+    },
+    "ashby": {
+        "jobs_nulo": {"jobs": None},
+        "lista_no_topo": [1, 2],
+        "vaga_texto": {"jobs": ["x"]},
+        "local_objeto": _vaga_com(_payload_ashby, "segundo", location={"name": "Recife"}),
+        "id_objeto_no_link": _vaga_com(_payload_ashby, "segundo", jobUrl=["x"]),
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("fonte", "nome"), [(fonte, nome) for fonte, casos in FORA_DO_FORMATO.items() for nome in casos]
+)
+def test_json_fora_do_formato_num_board_nao_derruba_os_outros(fonte, nome):
+    resposta = httpx.Response(200, json=FORA_DO_FORMATO[fonte][nome])
+    with respx.mock() as mock:
+        _boards(mock, fonte, {"return_value": resposta})
+        resultado = FONTES[fonte][0](client=httpx.Client()).coletar(100)
+    assert [v.empresa for v in resultado.vagas] == ["primeiro", "terceiro"]
+    assert resultado.evidencia["falhas"]["segundo"] == "FormatoInesperado: resposta fora do formato"
+
+
+def test_erro_de_tipo_na_busca_nao_e_tratado_como_formato(monkeypatch):
+    def quebrada(self, url):
+        raise TypeError("defeito na busca")
+
+    monkeypatch.setattr(FonteGreenhouse, "_buscar", quebrada)
+    _, host, _, _ = FONTES["greenhouse"]
+    with respx.mock() as mock, pytest.raises(TypeError):
+        robots(mock, host)
+        FonteGreenhouse(client=httpx.Client()).coletar(100)

@@ -14,7 +14,8 @@ o código só traduz a resposta em `VagaBruta`.
   depois de 429
 - 429: até `rede.tentativas` (`config/limites.yaml`) tentativas; entre elas espera
   `backoff_429.base_s` dobrando a cada vez, no máximo `backoff_429.max_s`; o `Retry-After` pode
-  alongar a espera, nunca passar do teto. Acabadas as tentativas, a fonte devolve o 429 como erro
+  alongar a espera, nunca passar do teto. Acabadas as tentativas, a fonte devolve o 429 como erro.
+  Fonte com `intervalo_min_entre_consultas` faz uma tentativa só, porque o termo limita a consulta
 
 ## Fontes de ATS por empresa (F4.6)
 
@@ -51,8 +52,11 @@ desligada, vagas, únicas, completude média (campos de triagem preenchidos) e e
 
 ## Rodada diária (`make descobrir`, F4.10)
 
-`src/triagem/rotina.py` coleta, grava e tria, sem IA com o tier desligado. A rotina `descoberta`
-a chama no horário `horarios.descoberta`.
+`src/triagem/rotina.py` coleta, grava, completa e tria, sem IA com o tier desligado. A rotina
+`descoberta` a chama no horário `horarios.descoberta`.
+
+- Flag: antes de tudo lê `sistema_ativo` (`docs/PLANO.md` 4.0). Desligada, imprime "pulada, sistema
+  desligado" com o comando que liga, não faz requisição nem escrita e sai com 0.
 
 - Fontes: `rodada_diaria.fontes` de `config/fontes.yaml`. Cada uma precisa de termos coletáveis e
   de linha em `fonte`. Fonte recusada não recebe nenhuma requisição.
@@ -60,24 +64,30 @@ a chama no horário `horarios.descoberta`.
   empresa, boards depois do teto ficam de fora.
 - Frequência: fonte com `intervalo_min_entre_consultas` (Jobicy: 60) não é consultada de novo antes
   do intervalo, mesmo que a consulta anterior tenha falhado. O horário fica em
-  `dados/estado/rodada_fontes.json`.
+  `dados/estado/rodada_fontes.json`, conferido e gravado sob trava (`.trava` ao lado), para duas
+  rodadas ao mesmo tempo não consultarem as duas. Estado ilegível conta como consultado agora: é
+  regravado, a fonte é adiada e o relatório avisa.
 - Falha: erro de uma fonte, na coleta ou na gravação, entra no relatório e as outras seguem. Cada
   fonte é confirmada no banco assim que grava. Em Greenhouse e Ashby, erro de rede, redirect para
-  domínio fora da allowlist ou JSON ilegível derruba só o board; recusa de `robots.txt` no destino
-  de um redirect encerra a fonte.
-- Entre a coleta e a triagem há o passo de complemento (`completar` em `rodar`), hoje sem efeito.
-  Falha nele desfaz a transação dele, entra no relatório como `complemento erro=` e a triagem segue.
+  domínio fora da allowlist, JSON ilegível ou em formato inesperado derruba só o board; recusa de
+  `robots.txt` no destino de um redirect encerra a fonte.
+- Entre a coleta e a triagem roda o complemento de vaga sem descrição (seção abaixo), para o alerta
+  ser triado já com a descrição. Falha nele desfaz a transação dele, entra no relatório como
+  `complemento erro=` e a triagem segue.
+- Falha na triagem não apaga o relatório da coleta: ele é impresso, o erro vai para a saída de erro,
+  o que a triagem não confirmou é desfeito e o comando sai com 2.
 - A vaga guarda a fonte e o link como vieram, para a atribuição que os termos pedem
   (`docs/fontes-termos.md`).
 - Sem inventário em `dados/conteudo`, a coleta fica gravada, a triagem não roda e o comando sai com
   erro pedindo `make conteudo`.
 
-O relatório tem uma linha por fonte e uma de resumo:
+O relatório tem uma linha por fonte, uma do complemento e uma de resumo:
 
 ```
 greenhouse novas=12 repetidas=340 descartadas=9 erros=-
 remotive novas=0 repetidas=0 descartadas=0 erros=status 500
 jobicy adiada pela frequencia da fonte descartadas=0
+complemento completadas=2 sem_par=5 ambiguas=1 ja_existentes=0 falhas=-
 triagem: recebidas=12 triadas=3 descartadas=9 na_fila=3 pontuacao=desligada
 ```
 
@@ -85,9 +95,10 @@ Fonte que só aparece na triagem (alerta por email) ganha uma linha só com `des
 
 ## Completar vaga sem descrição (F4.8)
 
-A vaga de alerta de email chega só com título, empresa e local. `make completar-vagas`
-(`src/coletor/complemento.py`) procura a mesma vaga nos boards públicos já conhecidos e copia a
-descrição. O site do alerta nunca é aberto. A ligação na rotina diária é passo à parte.
+A vaga de alerta de email chega só com título, empresa e local. `src/coletor/complemento.py`
+procura a mesma vaga nos boards públicos já conhecidos e copia a descrição. Roda dentro de
+`make descobrir`, antes da triagem, e sozinho por `make completar-vagas`. O site do alerta nunca é
+aberto.
 
 - entram só vagas em `descoberta`, sem motivo de descarte e sem descrição
 - fontes em `complemento.fontes` (Greenhouse e Ashby), cada uma conferida pelos termos e pelo

@@ -17,7 +17,9 @@ versionado e nunca é instalado pelo agente.
 
 A primeira rotina é `descoberta` (`make descobrir`, `docs/coleta.md`), no horário
 `horarios.descoberta`. Ela roda antes do resumo, e o `retry_ao_acordar` vale para ela. Sem
-inventário ela fica registrada como `falha`. O relatório sai em `agendamento.log`.
+inventário ou com a triagem quebrada ela fica registrada como `falha`. Com `sistema_ativo`
+desligado fica como `ok`, e o `agendamento.log` diz "pulada, sistema desligado". O relatório sai no
+mesmo log.
 
 ## Instalação manual (item M3)
 

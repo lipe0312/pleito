@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import json
 import plistlib
-from datetime import datetime, timedelta
+import threading
+import time
+from contextlib import nullcontext
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -23,22 +28,26 @@ from apoio_rotina import (
     configuracao,
     greenhouse_com,
     robots,
+    vaga_greenhouse,
 )
 from apoio_triagem import RepositorioMemoria, inventario, texto_resposta
 
 from src.agendamento.configuracao import agendamento_do_config
 from src.agendamento.executor import executar, ler_registro
 from src.agendamento.plist import gerar_plist
-from src.coletor import base
+from src.coletor import base, rodada
 from src.coletor.alertas_coleta import DestinoNoBanco
 from src.coletor.conformidade import exigir_termos_permitidos
-from src.coletor.contratos import ResultadoColeta
+from src.coletor.contratos import ModeloTrabalho, ResultadoColeta, Senioridade
 from src.coletor.repositorio import ResumoGravacao, deduplicar_lote
 from src.config import carregar as carregar_real
+from src.db.flags import SistemaDesativado
 from src.llm.roteador import RespostaTransporte, Roteador
+from src.triagem import rotina
 from src.triagem.contratos import VagaTriagem
 from src.triagem.rotina import formatar, na_transacao, rodar, saida_da_rodada
 from tests.apoio_ats import sem_espera
+from tests.test_coletor_complemento import BancoFalso
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +83,12 @@ class Memoria(RepositorioMemoria):
         return ResumoGravacao(len(vagas), len(novas), len(vagas) - len(novas))
 
 
+def sistema_ligado() -> None:
+    return None
+
+
 def rodada_de(memoria, tmp_path: Path, roteador=None, agora=AGORA, ler=inventario, **extras):
+    extras.setdefault("verificar_ativo", sistema_ligado)
     return rodar(
         **extras,
         destino=memoria,
@@ -189,15 +203,32 @@ def test_tier_desligado_termina_com_triada_e_pre_nota_sem_tocar_no_roteador(monk
     assert feita.modelo_disponivel is False
 
 
-def test_sistema_desligado_termina_bem_sem_chamar_o_modelo(monkeypatch, tmp_path):
-    aplicar(monkeypatch, configuracao(["greenhouse", "remotive"]))
+def test_sistema_desligado_pula_sem_requisicao_nem_escrita(monkeypatch, tmp_path):
+    aplicar(monkeypatch, configuracao(["greenhouse", "jobicy"]))
     memoria = Memoria()
-    with respx.mock() as mock:
-        duas_fontes(mock)
-        feita = rodada_de(memoria, tmp_path, RoteadorIntocavel(habilitado=True))
-    assert sorted(memoria.aguardando_lista) == [1, 2]
-    assert feita.funil.chamadas_ao_modelo == 0
+    tocados: list[str] = []
+
+    def desligado():
+        raise SistemaDesativado("flag")
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route().respond(200, json={})
+        feita = rodada_de(
+            memoria,
+            tmp_path,
+            RoteadorIntocavel(habilitado=True),
+            ler=lambda: tocados.append("inventario"),
+            verificar_ativo=desligado,
+            completar=lambda: tocados.append("completar"),
+        )
+        assert len(mock.calls) == 0
+    assert tocados == []
+    assert memoria.gravadas == []
+    assert memoria.descartes == {} and memoria.aguardando_lista == {}
+    assert list(tmp_path.iterdir()) == []
     assert saida_da_rodada(feita) == 0
+    assert "pulada, sistema desligado" in formatar(feita)
+    assert "alterar_flag('sistema_ativo', True" in formatar(feita)
 
 
 def test_tier_e_sistema_ligados_pontuam_como_antes(monkeypatch, tmp_path):
@@ -372,6 +403,176 @@ def test_board_com_timeout_aparece_no_relatorio_da_rodada(monkeypatch, tmp_path)
     assert por_fonte(feita)["greenhouse"].erros == ["quebrado: ReadTimeout: estourou"]
 
 
+@pytest.mark.parametrize(("fonte", "tentativas"), [("jobicy", 1), ("remotive", 3)])
+def test_429_so_repete_em_fonte_sem_intervalo_entre_consultas(
+    monkeypatch, tmp_path, fonte, tentativas
+):
+    aplicar(monkeypatch, configuracao([fonte]))
+    url = {"jobicy": URL_JOBICY, "remotive": URL_REMOTIVE}[fonte]
+    assert carregar_real("limites")["rede"]["tentativas"] == 3
+    with respx.mock() as mock:
+        robots(mock, f"{fonte}.com")
+        rota = mock.get(url).respond(429)
+        feita = rodada_de(Memoria(), tmp_path)
+    assert rota.call_count == tentativas
+    assert any("429" in erro for erro in por_fonte(feita)[fonte].erros)
+
+
+@pytest.mark.parametrize(
+    "conteudo",
+    ["", '{"jobicy": ', "[]", '{"jobicy": "ontem"}', '{"jobicy": 5}', '{"jobicy": "2026-01-01"}'],
+)
+def test_estado_de_frequencia_ilegivel_adia_regrava_e_avisa(monkeypatch, tmp_path, conteudo):
+    aplicar(monkeypatch, configuracao(["jobicy"]))
+    estado = tmp_path / "estado" / "rodada_fontes.json"
+    estado.parent.mkdir()
+    estado.write_text(conteudo, encoding="utf-8")
+    with respx.mock(assert_all_called=False) as mock:
+        robots(mock, "jobicy.com")
+        rota = mock.get(URL_JOBICY).respond(200, json=JOBICY)
+        feita = rodada_de(Memoria(), tmp_path)
+        assert rota.call_count == 0
+        assert json.loads(estado.read_text(encoding="utf-8")) == {"jobicy": AGORA.isoformat()}
+        rodada_de(Memoria(), tmp_path, agora=AGORA + timedelta(minutes=61))
+        assert rota.call_count == 1
+    assert por_fonte(feita)["jobicy"].adiada is True
+    assert "estado de frequencia ilegivel" in formatar(feita)
+
+
+def test_duas_rodadas_simultaneas_liberam_a_fonte_uma_vez_so(monkeypatch, tmp_path):
+    original = rodada.UltimasConsultas._ler
+
+    def lenta(self):
+        lido = original(self)
+        time.sleep(0.2)
+        return lido
+
+    monkeypatch.setattr(rodada.UltimasConsultas, "_ler", lenta)
+    liberadas: list = []
+
+    def reservar():
+        consultas = rodada.UltimasConsultas(tmp_path / "estado.json")
+        liberadas.append(consultas.reservar("jobicy", 60, AGORA, ["jobicy"]))
+
+    threads = [threading.Thread(target=reservar) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert sorted(liberadas) == sorted([rodada.Reserva.LIBERADA, rodada.Reserva.ADIADA])
+
+
+def test_funil_que_quebra_nao_apaga_o_relatorio_da_coleta(monkeypatch, tmp_path):
+    aplicar(monkeypatch, configuracao(["greenhouse"]))
+
+    class FunilQuebrado(Memoria):
+        def pendentes(self):
+            raise RuntimeError("consulta quebrou")
+
+    with respx.mock() as mock:
+        robots(mock, "boards-api.greenhouse.io")
+        mock.get(URL_GREENHOUSE.format(board="acme")).respond(200, json=greenhouse_com())
+        feita = rodada_de(FunilQuebrado(), tmp_path)
+    assert "greenhouse novas=1" in formatar(feita)
+    assert "triagem falhou: RuntimeError: consulta quebrou" in feita.erro
+    assert saida_da_rodada(feita) != 0
+
+
+class RepositorioDoBanco(RepositorioMemoria):
+    def __init__(self, banco) -> None:
+        super().__init__(
+            [
+                VagaTriagem(
+                    id=v["id"],
+                    fonte="linkedin_alertas",
+                    empresa=banco.empresas[v["empresa_id"] - 1],
+                    titulo=v["titulo"],
+                    url=v["url"],
+                    descricao=v["descricao"],
+                    local=v["local"] or "",
+                    pais="BR",
+                    senioridade=Senioridade.ESTAGIO,
+                    modelo=ModeloTrabalho.REMOTO,
+                    publicada_em=date.today(),
+                )
+                for v in banco.vagas
+                if v["fonte_id"] == 1
+            ]
+        )
+
+
+def preparar_main(monkeypatch, tmp_path: Path, repositorio):
+    config = configuracao(["remotive"], boards=["stone"])
+    aplicar(monkeypatch, config)
+    banco = BancoFalso()
+    banco.fontes["remotive"] = 4
+    banco.desfeitas = 0
+    desfazer = banco.rollback
+
+    def rollback():
+        banco.desfeitas += 1
+        desfazer()
+
+    banco.rollback = rollback
+    criados: list = []
+
+    def criar(conexao):
+        criados.append(repositorio(conexao))
+        return criados[-1]
+
+    monkeypatch.setattr(rotina, "conectar", lambda componente: nullcontext(banco))
+    monkeypatch.setattr(rotina, "exigir_sistema_ativo", sistema_ligado)
+    monkeypatch.setattr(rotina, "RepositorioPostgres", criar)
+    monkeypatch.setattr(rotina, "ler_inventario", lambda dados, config: inventario())
+    monkeypatch.setattr(rotina, "Roteador", lambda: RoteadorIntocavel(habilitado=False))
+    monkeypatch.setattr(rotina, "ambiente", lambda: SimpleNamespace(dados=tmp_path))
+    return banco, criados
+
+
+def rodar_main(mock) -> int:
+    robots(mock, "remotive.com", "boards-api.greenhouse.io")
+    mock.get(URL_REMOTIVE).respond(200, json=REMOTIVE)
+    mock.get(URL_GREENHOUSE.format(board="stone")).respond(
+        200,
+        json={
+            "jobs": [
+                vaga_greenhouse(77, "Estagio em Backend", "https://boards.greenhouse.io/stone/jobs/77")
+            ]
+        },
+    )
+    with pytest.raises(SystemExit) as saida:
+        rotina.main()
+    return saida.value.code
+
+
+def test_main_completa_a_vaga_de_alerta_antes_de_triar(monkeypatch, tmp_path, capsys):
+    banco, criados = preparar_main(monkeypatch, tmp_path, RepositorioDoBanco)
+    alerta = banco.nova_vaga(titulo="Estagio em Backend", local="Remote - Brazil")
+    with respx.mock() as mock:
+        codigo = rodar_main(mock)
+    saida = capsys.readouterr().out
+    assert codigo == 0
+    assert alerta["descricao"].startswith("Estagio em backend")
+    assert list(criados[0].aguardando_lista) == [alerta["id"]]
+    assert criados[0].descartes == {}
+    assert "complemento completadas=1 sem_par=0 ambiguas=0 ja_existentes=0 falhas=-" in saida
+    assert "remotive novas=1" in saida
+
+
+def test_main_com_funil_quebrado_imprime_o_relatorio_e_desfaz(monkeypatch, tmp_path, capsys):
+    def quebrado(conexao):
+        raise RuntimeError("banco caiu")
+
+    banco, _ = preparar_main(monkeypatch, tmp_path, quebrado)
+    with respx.mock(assert_all_called=False) as mock:
+        codigo = rodar_main(mock)
+    lido = capsys.readouterr()
+    assert codigo != 0
+    assert "remotive novas=1" in lido.out
+    assert "triagem falhou: RuntimeError: banco caiu" in lido.err
+    assert banco.desfeitas == 1
+
+
 class Cursor:
     def __init__(self, conexao) -> None:
         self.conexao = conexao
@@ -418,6 +619,7 @@ def test_titulo_com_sql_vai_so_como_parametro(monkeypatch, tmp_path):
             dados=tmp_path,
             cliente=httpx.Client(),
             agora=AGORA,
+            verificar_ativo=sistema_ligado,
         )
     assert all("DROP" not in sql for sql, _ in conexao.comandos)
     assert any(ATAQUE in parametros for _, parametros in conexao.comandos)

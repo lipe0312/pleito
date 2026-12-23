@@ -290,6 +290,7 @@ def test_rotina_leva_a_vaga_bruta_ate_triada_sem_duplicar_na_segunda_rodada(
                 roteador=RoteadorIntocavel(habilitado=False),
                 dados=tmp_path,
                 agora=AGORA,
+                verificar_ativo=lambda: None,
                 cliente=httpx.Client(),
             )
 

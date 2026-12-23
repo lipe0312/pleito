@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from enum import StrEnum
 from pathlib import Path
 
 import httpx
@@ -20,6 +23,8 @@ from src.coletor.base import registro
 from src.coletor.conformidade import TermosNaoPermitem, exigir_termos_permitidos
 from src.coletor.contratos import ResultadoColeta
 from src.config import carregar
+
+ESTADO_ILEGIVEL = "estado de frequencia ilegivel: regravado, consulta adiada"
 
 
 @dataclass(slots=True)
@@ -40,6 +45,7 @@ class ColetaDaFonte:
     repetidas: int = 0
     descartadas: int = 0
     adiada: bool = False
+    aviso: str = ""
     erros: list[str] = field(default_factory=list)
 
 
@@ -87,27 +93,59 @@ def rodar_fontes(cliente: httpx.Client | None = None, limite: int = 50) -> list[
     return relatorios
 
 
+class Reserva(StrEnum):
+    LIBERADA = "liberada"
+    ADIADA = "adiada"
+    ILEGIVEL = "ilegivel"
+
+
 class UltimasConsultas:
     def __init__(self, caminho: Path) -> None:
         self.caminho = caminho
 
-    def _ler(self) -> dict[str, str]:
+    @contextmanager
+    def _trava(self):
+        self.caminho.parent.mkdir(parents=True, exist_ok=True)
+        with self.caminho.with_name(self.caminho.name + ".trava").open("a") as arquivo:
+            fcntl.flock(arquivo, fcntl.LOCK_EX)
+            yield
+
+    def _ler(self) -> dict[str, datetime]:
         if not self.caminho.is_file():
             return {}
-        return json.loads(self.caminho.read_text(encoding="utf-8"))
+        bruto = json.loads(self.caminho.read_text(encoding="utf-8"))
+        if not isinstance(bruto, dict):
+            raise ValueError("estado de frequencia precisa ser um objeto")
+        consultas = {slug: datetime.fromisoformat(quando) for slug, quando in bruto.items()}
+        if any(quando.tzinfo is None for quando in consultas.values()):
+            raise ValueError("estado de frequencia sem fuso")
+        return consultas
 
-    def liberada(self, slug: str, intervalo_min: int, agora: datetime) -> bool:
-        ultima = self._ler().get(slug)
-        if ultima is None:
-            return True
-        return agora - datetime.fromisoformat(ultima) >= timedelta(minutes=intervalo_min)
-
-    def registrar(self, slug: str, agora: datetime) -> None:
-        consultas = {**self._ler(), slug: agora.isoformat()}
-        self.caminho.parent.mkdir(parents=True, exist_ok=True)
+    def _gravar(self, consultas: dict[str, datetime]) -> None:
+        bruto = {slug: quando.isoformat() for slug, quando in consultas.items()}
         temporario = self.caminho.with_name(self.caminho.name + ".tmp")
-        temporario.write_text(json.dumps(consultas, indent=1), encoding="utf-8")
+        temporario.write_text(json.dumps(bruto, indent=1), encoding="utf-8")
         os.replace(temporario, self.caminho)
+
+    def reservar(
+        self, slug: str, intervalo_min: int, agora: datetime, com_intervalo: list[str]
+    ) -> Reserva:
+        with self._trava():
+            try:
+                consultas = self._ler()
+            except (ValueError, TypeError):
+                self._gravar(dict.fromkeys(com_intervalo, agora))
+                return Reserva.ILEGIVEL
+            ultima = consultas.get(slug)
+            if ultima is not None and agora - ultima < timedelta(minutes=intervalo_min):
+                return Reserva.ADIADA
+            self._gravar({**consultas, slug: agora})
+            return Reserva.LIBERADA
+
+
+def _intervalo(slug: str) -> int:
+    fonte = carregar("fontes")["fontes"].get(slug) or {}
+    return int(fonte.get("intervalo_min_entre_consultas", 0))
 
 
 def _coletar_uma(
@@ -129,19 +167,20 @@ def coletar_e_gravar(
 ) -> list[ColetaDaFonte]:
     config = carregar("fontes")["rodada_diaria"]
     consultas = UltimasConsultas(dados / config["estado"])
+    com_intervalo = [slug for slug in config["fontes"] if _intervalo(slug)]
     coletas = []
     for slug in config["fontes"]:
         coleta = ColetaDaFonte(fonte=slug)
         coletas.append(coleta)
         try:
             exigir_termos_permitidos(slug)
-            fonte = carregar("fontes")["fontes"][slug]
-            intervalo = int(fonte.get("intervalo_min_entre_consultas", 0))
-            if intervalo and not consultas.liberada(slug, intervalo, agora):
-                coleta.adiada = True
-                continue
-            if intervalo:
-                consultas.registrar(slug, agora)
+            if intervalo := _intervalo(slug):
+                reserva = consultas.reservar(slug, intervalo, agora, com_intervalo)
+                if reserva is not Reserva.LIBERADA:
+                    coleta.adiada = True
+                    if reserva is Reserva.ILEGIVEL:
+                        coleta.aviso = ESTADO_ILEGIVEL
+                    continue
             _coletar_uma(coleta, destino, cliente, int(config["limite_por_fonte"]))
         except TermosNaoPermitem as erro:
             coleta.erros = [str(erro)]

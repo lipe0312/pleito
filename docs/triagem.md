@@ -33,9 +33,10 @@ nova em `uso_llm`.
 ## Quem chama o funil
 
 `make descobrir` (`src/triagem/rotina.py`, `docs/coleta.md`) chama `executar_funil` depois de gravar
-a coleta, sobre toda vaga pendente, inclusive as que vieram de alerta por email. Com o tier da
-pontuação desligado ou `sistema_ativo` desligado, passa `pontuar=False`: o roteador não é chamado,
-nem o cache é lido, e as vagas ficam `triada` com a pré-nota em `vaga.nota`. Essa é a fila do agente
+e completar a coleta, sobre toda vaga pendente, inclusive as que vieram de alerta por email. Com
+`sistema_ativo` desligado a rodada é pulada inteira, sem coleta e sem triagem. Com o sistema ligado
+e o tier da pontuação desligado, passa `pontuar=False`: o roteador não é chamado, nem o cache é
+lido, e as vagas ficam `triada` com a pré-nota em `vaga.nota`. Essa é a fila do agente
 por MCP (ADR 0027). `descartadas_por_fonte` do resumo alimenta o relatório da rodada.
 
 ## Quando o modelo não responde
@@ -43,7 +44,7 @@ por MCP (ADR 0027). `descartadas_por_fonte` do resumo alimenta o relatório da r
 | Situação | O que acontece |
 | --- | --- |
 | modelo desabilitado, orçamento esgotado ou erro de rede | a rodada para; o resto fica `triada`, sem descarte |
-| flag `sistema_ativo` desligada | `SistemaDesativado` sobe depois de gravar a parte sem modelo; a rodada diária confere antes e não chama o modelo |
+| flag `sistema_ativo` desligada | `SistemaDesativado` sobe depois de gravar a parte sem modelo; a rodada diária confere antes e nem começa |
 | resposta fora do schema, família fora da lista, tech fora do inventário | vaga descartada com `pontuacao_invalida` e nunca reavaliada |
 | erro do provedor (corpo quebrado, recusa, resposta sem tokens) | a vaga continua `triada` e entra na rodada seguinte; a rodada segue para a próxima |
 | `TransicaoRecusada` (o estado da vaga mudou por fora) | registrada em `transicoes_recusadas`; só aquela vaga é pulada |

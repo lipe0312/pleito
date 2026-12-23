@@ -4,9 +4,8 @@ from datetime import UTC, datetime
 
 from apoio_triagem import DESCRICAO_BOA
 
-from src.coletor import ashby, ats, base, conformidade, greenhouse, rodada
+from src.coletor import ashby, ats, base, complemento, conformidade, greenhouse, rodada
 from src.config import carregar as carregar_real
-from src.db.flags import SistemaDesativado
 
 AGORA = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 ATAQUE = "Estagio em Backend'; DROP TABLE vaga; --"
@@ -72,6 +71,7 @@ def configuracao(fontes: list[str], boards: list[str] | None = None) -> dict:
     return {
         "vereditos_coletaveis": ["permite", "permite_com_condicao"],
         "backoff_429": {"base_s": 2, "max_s": 30},
+        "complemento": {**carregar_real("fontes")["complemento"], "fontes": ["greenhouse"]},
         "rodada_diaria": {
             "fontes": fontes,
             "limite_por_fonte": 100,
@@ -92,7 +92,7 @@ def aplicar(monkeypatch, config: dict) -> None:
     def carregar(nome: str) -> dict:
         return config if nome == "fontes" else carregar_real(nome)
 
-    for modulo in (conformidade, base, ats, greenhouse, ashby, rodada):
+    for modulo in (conformidade, base, ats, greenhouse, ashby, rodada, complemento):
         monkeypatch.setattr(modulo, "carregar", carregar)
 
 
@@ -106,9 +106,7 @@ class RoteadorIntocavel:
         self.configuracao = {"tiers": {"forte": {"habilitado": habilitado}}}
 
     def verificar_ativo(self):
-        if not self.configuracao["tiers"]["forte"]["habilitado"]:
-            raise AssertionError("tier desligado nao consulta o roteador")
-        raise SistemaDesativado("flag")
+        raise AssertionError("a flag e conferida pela rotina, nao pelo roteador")
 
     def chamar(self, *args, **kwargs):
         raise AssertionError("o roteador nao pode ser chamado")
