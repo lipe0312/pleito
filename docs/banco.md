@@ -195,7 +195,7 @@ nao cair no historico; nunca reaproveitada entre o cluster da materia e o do ple
 | `pleito_painel` | painel | select e escrita limitada a configuracao, respostas, aprovacao e flags |
 | `pleito_leitura` | consulta e metricas | apenas select |
 | `pleito_chat` | chat de edicao (sem login ainda) | le `vaga` e `versao_curriculo`; insere versao de origem `chat`; nunca toca aprovacao nem candidatura |
-| `pleito_agente` | agente pessoal por MCP | le `vaga`, `versao_curriculo`, rodada, entrega, o nome da empresa e da fonte e a flag `sistema_ativo`; insere versao de origem `agente`, rodada, entrega e pedido; nao atualiza nem apaga nada |
+| `pleito_agente` | agente pessoal por MCP | le `vaga`, `versao_curriculo`, rodada, entrega, o nome da empresa e da fonte e a flag `sistema_ativo` e a view `motivo_da_nota`; insere versao de origem `agente`, rodada, entrega e pedido; nao atualiza nem apaga nada |
 
 Fora o owner, nenhum desses papeis tem login direto (o do `pleito_chat` e a senha dele chegam com o
 item do chat). `pleito_agente_login` herda so `pleito_agente` e nasce desabilitado. Cada
@@ -305,6 +305,9 @@ porque o Postgres nao deixa usa-lo na transacao que o cria.
   nao pode fazer isso.
 - Toda escrita do agente gera, por trigger, uma linha em `auditoria` com ator `agente:<nome>`. O
   papel nao le nem escreve `auditoria`.
+- `motivo_da_nota` (view, `db/migrations/0008_motivo_da_nota.sql` e `db/policies/0010_motivo_da_nota.sql`,
+  F5.6) mostra ao agente so vaga, motivo e alertas da pontuacao mais recente. Roda com o dono do banco
+  e `security_barrier`; nenhuma outra linha ou campo da auditoria sai por ela.
 - `historico_versao_curriculo` ganhou `agente` e `entregue_em`.
 - As familias do banco sao as de `foco_sobre` em `config/padroes_curriculo.yaml`. Na migracao,
   `backend` vira `backend_arquitetura`, `dados` e `ia` viram `dados_ml_ia`, `fullstack` vira
