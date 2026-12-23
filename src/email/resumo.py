@@ -214,6 +214,31 @@ def executar(
     return 0
 
 
+def montar_aviso(
+    variaveis: Mapping[str, str],
+    cfg: ConfiguracaoResumo,
+    assunto: str,
+    texto: str,
+    erro_assunto: str,
+) -> EmailMessage:
+    destino = destino_do_ambiente(variaveis, cfg)
+    mensagem = EmailMessage(policy=policy.SMTP)
+    mensagem["To"] = destino
+    mensagem["Subject"] = _exigir_cabecalho(assunto, erro_assunto)
+    mensagem.set_content(texto)
+    exigir_so_o_destino(mensagem, destino, cfg)
+    return mensagem
+
+
+def enviar_aviso(
+    mensagem: EmailMessage,
+    variaveis: Mapping[str, str],
+    criar_cliente: Callable[[Mapping[str, str], httpx.Client], ClienteResumo] | None = None,
+) -> str:
+    with httpx.Client() as http:
+        return (criar_cliente or _cliente_real)(variaveis, http).enviar_resumo(mensagem)
+
+
 def main() -> None:
     raise SystemExit(executar(sys.argv[1:], os.environ))
 

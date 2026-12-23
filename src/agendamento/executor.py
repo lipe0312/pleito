@@ -56,7 +56,13 @@ def entrada(rotina: Rotina, janela: str | None, agora: datetime, status: str, re
 
 
 def executar(cfg: Agendamento, registro: Path, agora: datetime, corredor: Corredor) -> None:
-    entradas = ler_registro(registro)
+    try:
+        entradas = ler_registro(registro)
+    except ValueError:
+        for rotina in cfg.rotinas:
+            if rotina.nome == cfg.socorro:
+                corredor(rotina)
+        raise
     tolerancia = timedelta(minutes=cfg.tolerancia_min)
     for rotina in cfg.rotinas:
         if rotina.horario:

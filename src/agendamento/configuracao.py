@@ -26,6 +26,7 @@ class Agendamento:
     interpretador: str
     retry_ao_acordar: bool
     rotinas: tuple[Rotina, ...]
+    socorro: str | None = None
 
 
 def agendamento_do_config() -> Agendamento:
@@ -44,4 +45,5 @@ def agendamento_do_config() -> Agendamento:
         interpretador=str(bloco["interpretador"]),
         retry_ao_acordar=bool(horarios["retry_ao_acordar"]),
         rotinas=tuple(rotinas),
+        socorro=bloco.get("socorro"),
     )
