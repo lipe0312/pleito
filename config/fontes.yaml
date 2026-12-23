@@ -1,5 +1,10 @@
 vereditos_coletaveis: [permite, permite_com_condicao]
 
+rodada_diaria:
+  fontes: [greenhouse, ashby, remotive, himalayas, remoteok, jobicy]
+  limite_por_fonte: 10000
+  estado: estado/rodada_fontes.json
+
 fontes:
   greenhouse:
     tipo: api_publica_por_empresa
@@ -111,6 +116,7 @@ fontes:
       revisado_em: "2026-11-07"
       veredito: permite_com_condicao
       link: https://jobicy.com/terms-and-conditions
+    intervalo_min_entre_consultas: 60
   weworkremotely:
     tipo: rss_remoto
     dominios: [weworkremotely.com, www.weworkremotely.com]

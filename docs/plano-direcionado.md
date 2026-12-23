@@ -41,6 +41,10 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   só para as `vagas_pre_pontuadas_max` melhores acima de `pre_nota_minima_para_forte`, com cache por
   hash); sem migration, o motivo do descarte e a nota ficam em `vaga.motivo_descarte` e `vaga.nota`;
   prompt em `prompts/pontuar_vaga.md` para a F2.4 citar; ordem e limites em `docs/triagem.md`
+- [x] F4.10, `make descobrir` (`src/triagem/rotina.py`) coleta as fontes de `rodada_diaria.fontes`,
+  grava sem duplicar e roda o funil, sem chamar o roteador com o tier ou o `sistema_ativo`
+  desligado; rotina `descoberta` no agendamento; sem migration; relatório e regras em
+  `docs/coleta.md`; para rodar sozinha falta o M3
 - [x] F4.3, `make coletar-alertas` (`src/coletor/alertas_*.py`, `config/alertas.yaml`): gatilho de 7
   regras em ordem fixa separa alerta de vaga do resto dos emails do LinkedIn; só `alerta_vaga` gera
   vaga (uma por cartão completo, URL canônica sem rastreio), mensagem de recrutador vira

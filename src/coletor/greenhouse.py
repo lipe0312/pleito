@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime
 
+import httpx
+
 from src.coletor.base import ColetorHttp, inferir_modelo, inferir_senioridade, registrar
+from src.coletor.conformidade import DominioNaoPermitido
 from src.coletor.contratos import MotivoNoGo, ResultadoColeta
 from src.config import carregar
 
 API = "https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true"
 TAGS = re.compile(r"<[^>]+>")
+FALHAS_DE_BOARD = (httpx.HTTPError, DominioNaoPermitido, json.JSONDecodeError, UnicodeDecodeError)
 
 
 def limpar_html(bruto: str) -> str:
@@ -46,6 +51,38 @@ def parse_jobs(payload: dict, board: str, coletor: ColetorHttp) -> list:
     return vagas
 
 
+def percorrer_boards(
+    coletor: ColetorHttp,
+    resultado: ResultadoColeta,
+    boards: list[str],
+    api: str,
+    traduzir,
+    limite: int,
+) -> None:
+    sem_rede = False
+    for board in boards:
+        if len(resultado.vagas) >= limite:
+            break
+        try:
+            resposta = coletor._buscar(api.format(board=board))
+            resultado.http_status = resposta.status_code
+            if resposta.status_code != 200:
+                resultado.evidencia[board] = f"status {resposta.status_code}"
+                continue
+            encontradas = traduzir(resposta.json(), board, coletor)
+        except FALHAS_DE_BOARD as erro:
+            sem_rede = sem_rede or isinstance(erro, httpx.HTTPError)
+            falhas = resultado.evidencia.setdefault("falhas", {})
+            falhas[board] = f"{type(erro).__name__}: {erro}"
+            continue
+        resultado.evidencia[board] = len(encontradas)
+        resultado.vagas.extend(encontradas[: limite - len(resultado.vagas)])
+    if not resultado.vagas and not resultado.motivos:
+        resultado.motivos.append(
+            MotivoNoGo.BLOQUEIO_HTTP if sem_rede else MotivoNoGo.SEM_DADOS
+        )
+
+
 @registrar
 class FonteGreenhouse(ColetorHttp):
     slug = "greenhouse"
@@ -54,16 +91,4 @@ class FonteGreenhouse(ColetorHttp):
         boards = carregar("fontes")["fontes"]["greenhouse"]["boards"]
         if not self._preparar(resultado, API.format(board=boards[0])):
             return
-        for board in boards:
-            if len(resultado.vagas) >= limite:
-                break
-            resposta = self._buscar(API.format(board=board))
-            resultado.http_status = resposta.status_code
-            if resposta.status_code != 200:
-                resultado.evidencia[board] = f"status {resposta.status_code}"
-                continue
-            encontradas = parse_jobs(resposta.json(), board, self)
-            resultado.evidencia[board] = len(encontradas)
-            resultado.vagas.extend(encontradas[: limite - len(resultado.vagas)])
-        if not resultado.vagas and not resultado.motivos:
-            resultado.motivos.append(MotivoNoGo.SEM_DADOS)
+        percorrer_boards(self, resultado, boards, API, parse_jobs, limite)
