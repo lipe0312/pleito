@@ -89,6 +89,10 @@ conteudo-aprovar:
 gmail-organizar:
 	$(PY) scripts/organizar_gmail.py $(ARGS)
 
+.PHONY: completar-vagas
+completar-vagas:
+	$(PY) scripts/completar_vagas.py $(ARGS)
+
 coletar-alertas:
 	$(PY) scripts/coletar_alertas.py $(ARGS)
 
