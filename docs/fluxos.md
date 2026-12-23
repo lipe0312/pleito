@@ -128,6 +128,14 @@ flowchart TD
 | token do submit real (M4) | aplicador inteiro em `dry_run` | a prova da página de confirmação |
 | escopo do Calendar (M12) | F8.1 nos testes | evento real na agenda |
 
+### U6. Rodada semanal com agente pessoal
+
+⏳ F4.10, F5.4 a F5.9 no Claude local, F5.10 no Muse, F5.11 no ChatGPT · 👤 M13 a M15.
+
+O Mac coleta e filtra todo dia sem IA. Uma vez por semana o agente abre a rodada pelo MCP, propõe um
+currículo por vaga boa e manda ao Filipe as vagas e o que mudou. A resposta no chat vira pedido, confirmado no painel. Diagrama,
+ferramentas e o que sai do Mac em `docs/agentes-mcp.md`.
+
 ## Fluxos de requisição
 
 ### R1. Autorizar o Gmail (`make gmail-autorizar`) ✅ F1.1, 👤 M1

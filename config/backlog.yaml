@@ -18,8 +18,8 @@ fases:
     objetivo: vagas chegando todo dia sem desperdicio de token
     ve: a lista Hoje com poucas vagas boas e o motivo da nota de cada uma
   5:
-    objetivo: edicao e aprovacao do curriculo por vaga
-    ve: a tela de diff por vaga, o historico de versoes e o chat curto com o gasto no painel
+    objetivo: edicao e aprovacao do curriculo por vaga, no painel ou por agente pessoal via MCP (ADR 0027)
+    ve: a tela de diff por vaga, o historico de versoes e a rodada semanal com vagas e curriculos no chat do agente
   6:
     objetivo: aplicacao assistida que para antes do ultimo clique (ADR 0011)
     ve: o formulario preenchido com captura de cada etapa e a pendencia manual da Gupy com material pronto
@@ -108,6 +108,36 @@ manuais:
       - rode de novo a autorizacao do F8.1 para o token novo ir ao Keychain
     pronto: a autorizacao do F8.1 termina e um evento de teste aparece so na agenda propria, sem convidado
     porque: o escopo novo exige consentimento interativo, que o agente nunca faz
+  - id: M13
+    titulo: Conectar o Claude do Mac e criar a tarefa semanal
+    depende: [F5.8, M3]
+    como:
+      - adicione o servidor no Claude com o comando de docs/agentes-mcp.md e peca as vagas da semana para testar
+      - crie a tarefa agendada semanal com o texto de prompts/rodada_agente.md, ligada a este computador
+      - deixe a tarefa sem pasta, shell, navegador, controle do computador e sem outros conectores, como o guia mostra
+      - desligue memoria e uso para treino na conta, e rode a tarefa uma vez na mao
+    pronto: a primeira rodada agendada chega com vagas e curriculos, e a sessao lista so as ferramentas do pleito
+    porque: a tarefa vive na conta do Filipe; sem ela a rodada so sai quando pedida
+  - id: M14
+    titulo: Ligar o tunel e provar o Muse com dado ficticio
+    depende: [F5.10]
+    como:
+      - crie a conta do tunel escolhido e ligue so a porta do MCP, com o servidor em modo ficticio
+      - no app do Muse, peca para criar o conector com o endereco e a credencial gerada por comando
+      - crie uma tarefa semanal de teste e veja se ela chama o conector e se a mensagem chega no WhatsApp
+      - desligue memoria e uso para treino, e confira quais outros conectores o agente tem ligados
+      - so com tudo confirmado, troque para o modo real e ligue a flag mcp_remoto
+    pronto: docs/agentes-mcp.md diz, com data, se a tarefa agendada chamou o conector e onde a mensagem chegou
+    porque: a documentacao da Meta nao confirma nenhum dos dois; sem o teste o Muse e aposta
+  - id: M15
+    titulo: Conectar o ChatGPT
+    depende: [F5.11]
+    como:
+      - confira se o seu plano mostra a opcao de adicionar servidor MCP proprio
+      - desligue memoria e uso para treino na conta
+      - adicione o servidor em modo ficticio, faca o login e confirme no Mac
+    pronto: o ChatGPT lista as vagas ficticias e propoe um curriculo
+    porque: depende do plano da conta e de consentimento interativo
 
 
 concluidos_antes_do_detalhamento: [F0.1, F0.2, F1.1, F1.2, F1.3, F1.4, F1.5, F1.6, F1.7, F1.8, F1.9, F2.1, F2.2, F4.1]
@@ -1236,7 +1266,7 @@ itens:
     fase: 5
     titulo: Chat curto de edicao com limite de rodadas
     zona: chat
-    depende: [F5.1, F3.3]
+    depende: [F5.1, F3.3, F5.5]
     schema: false
     toca: [llm, custo, seguranca]
     modelo: opus-high
@@ -1267,6 +1297,7 @@ itens:
       atualizar:
         - 'docs/geracao.md'
         - 'docs/plano-direcionado.md'
+    nota: prioridade menor que F5.6 a F5.10; o agente por MCP cobre o pedido de ajuste sem chave de API, e este chat fica para quem usar o caminho por chave
     fora: aprendizado que sugere ajuste na familia
 
   - id: F6.1
@@ -1595,3 +1626,431 @@ itens:
       seguranca para indicio e proibido e travado por teste. Vocabulario e banco de tecnologias tem
       dado do curriculo real e ficam so em dados/.
     fora: revisao cruzada por IA (F5.3)
+
+  - id: F2.9
+    fase: 2
+    titulo: Recusar autoelogio e dar mais espaco ao que foi feito
+    zona: validador
+    depende: [F2.8, F3.3]
+    schema: false
+    toca: [regra]
+    modelo: sonnet-high
+    problema: >-
+      Frase como sou muito estudioso ou apaixonado por tecnologia gasta linha e nao prova nada. Hoje
+      sobre.frases_vazias so derruba nota da rubrica, so olha o Sobre e tem cinco expressoes, entao
+      o curriculo passa no validador com autoelogio. Tambem nao ha regra de quanto da pagina vai
+      para projetos e experiencias.
+    solucao:
+      - lista de autoelogio em pt e en em config/padroes_curriculo.yaml (adjetivo sobre si, vontade de aprender, paixao), casada sem distinguir acento e caixa em todo texto livre
+      - regra autoelogio em config/validador.yaml no nivel bloqueia, com codigo, trecho e sugestao curta para o laco
+      - cada frase do Sobre precisa citar tecnologia, projeto ou dominio que exista nos blocos; frase sem ancora vira indicio
+      - proporcao minima de caracteres em experiencias e projetos em config; abaixo dela vira indicio
+      - prompts/gerar_slots.md ganha a regra com exemplos ficticios do que nao entra e do que entra
+    ve: curriculo direto, com o que foi construido no lugar de adjetivo, e o motivo quando uma frase e recusada
+    criterios:
+      - autoelogio em qualquer slot bloqueia, com teste que falha sem a regra
+      - verbo e termo do vocabulario do curriculo real continuam sem falso positivo
+      - frase do Sobre sem ancora e proporcao abaixo do minimo aparecem como indicio com trecho e motivo
+      - listas e limites so em config; calibracao do F2.8 roda com a regra nova
+    testes:
+      - sou muito estudioso e passionate about data bloqueiam; construi uma API com tecnologia do inventario passa
+      - estudo de caso e dedicated server nao contam como autoelogio
+    docs:
+      ler:
+        - 'docs/curriculo-padroes.md'
+        - 'docs/validador.md'
+        - 'config/padroes_curriculo.yaml'
+        - 'src/padroes/rubrica.py'
+      atualizar:
+        - 'docs/curriculo-padroes.md'
+        - 'docs/validador.md'
+        - 'docs/plano-direcionado.md'
+    riscos: o curriculo base pode ter uma frase que a regra recusa; a calibracao mostra antes de ligar em bloqueia
+    fora: reescrever os blocos reais, que ficam em dados/ e sao do Filipe
+
+  - id: F4.10
+    fase: 4
+    titulo: Rotina diaria que coleta, grava e filtra as vagas sem IA
+    zona: triagem
+    depende: [F4.2, F4.3, F4.6, F1.7]
+    schema: false
+    toca: [terceiro, banco, config]
+    modelo: sonnet-high
+    problema: >-
+      As pecas existem, mas nada as liga. rodar_fontes so conta as vagas dos ATS e nao grava,
+      executar_funil so e chamado em teste, e horarios.descoberta esta em config sem rotina no
+      agendamento. Hoje so os alertas de email chegam ao banco, e nenhuma vaga e triada. Sem isto o
+      agente por MCP e a tela Hoje nao tem o que mostrar.
+    solucao:
+      - make descobrir roda as fontes coletaveis, grava com gravar_vagas e chama executar_funil
+      - com o tier desligado, a rodada termina com as vagas em triada e pre-nota gravada, que e a fila do agente
+      - falha de uma fonte nao derruba as outras; relatorio por fonte com novas, repetidas, descartadas e erro
+      - agregadores com veredito coletavel entram na mesma rodada, respeitando a frequencia de cada fonte
+      - rotina descoberta em config/limites.yaml no horario horarios.descoberta, com retry ao acordar
+    ve: vagas novas no banco toda manha, com pre-nota ou motivo de descarte, e um relatorio curto da rodada
+    criterios:
+      - make descobrir grava, deduplica e tria sem nenhuma chamada ao roteador com o tier desligado
+      - rodar duas vezes seguidas nao duplica vaga nem reavalia vaga vista
+      - fonte sem veredito coletavel nao recebe requisicao, com teste que falha sem a regra
+      - fonte e link original preservados em toda vaga, para cumprir a atribuicao dos termos
+      - a rotina aparece no plist gerado e no registro de execucoes
+    testes:
+      - duas fontes ficticias, uma com erro 500, gravam a boa e relatam a ruim
+      - teste de banco do caminho completo, de vaga bruta a triada
+    docs:
+      ler:
+        - 'src/coletor/rodada.py'
+        - 'src/coletor/repositorio.py'
+        - 'docs/triagem.md'
+        - 'docs/coleta.md'
+        - 'docs/fontes-termos.md'
+        - 'docs/agendamento.md'
+      atualizar:
+        - 'docs/coleta.md'
+        - 'docs/triagem.md'
+        - 'docs/agendamento.md'
+        - 'docs/fluxos.md'
+        - 'docs/plano-direcionado.md'
+    riscos: volume maior no primeiro dia; o limite por fonte e o rps seguram
+    fora: instalar o plist (M3) e tela (F4.9)
+
+  - id: F5.4
+    fase: 5
+    titulo: Papel do agente pessoal no banco e registro do que ja foi entregue
+    zona: versao
+    depende: [F5.1]
+    schema: true
+    toca: [banco, regra, seguranca]
+    modelo: opus-high
+    problema: >-
+      O banco so conhece versao gerada, refeita ou de chat, e nenhum papel serve para um agente de
+      fora. Usar o papel do app daria a ele acesso demais. Tambem nao ha como saber quais vagas ja
+      foram mandadas, entao a rodada semanal repetiria vaga. E o tipo familia do banco (backend,
+      dados, fullstack, ia) nao casa com as familias de config/padroes_curriculo.yaml.
+    solucao:
+      - migration aditiva com origem agente e coluna do nome do agente em versao_curriculo
+      - tabela rodada_agente e entrega_agente (rodada, vaga, versao, agente, entregue em, decisao), uma entrega por vaga e versao
+      - tabela pedido_decisao (vaga, versao, agente, pedido, motivo, confirmado em), que o agente insere e so o painel confirma
+      - papel pleito_agente com grant por tabela e coluna, que le vaga, versao, entrega e a flag que precisa, insere versao so com origem agente e uma pagina, insere rodada, entrega e pedido, e nunca toca aprovacao, candidatura, evento_email ou uso_llm
+      - auditoria por trigger em toda escrita do agente
+      - familias do banco e da config com um nome so, com migracao dos valores existentes
+    ve: no historico da vaga, qual agente fez cada versao e quando ela foi entregue
+    criterios:
+      - INSERT em aprovacao ou candidatura e SELECT em evento_email pelo papel do agente falham, com teste de banco
+      - versao com origem diferente de agente ou mais de uma pagina recusada para esse papel
+      - toda escrita do agente gera linha de auditoria, e o papel nao altera nem apaga auditoria
+      - as familias da config sao aceitas pelo banco, provado por teste que compara as duas listas
+    testes:
+      - cada grant negado tem um teste; a mesma vaga e versao nao entra duas vezes em entrega_agente
+    docs:
+      ler:
+        - 'docs/adr/0027-agente-pessoal-por-mcp-ao-lado-da-chave-de-api.md'
+        - 'docs/adr/0016-permissoes-de-banco-por-papel-e-coluna.md'
+        - 'docs/banco.md'
+        - 'db/migrations/0005_versao_curriculo.sql'
+        - 'db/policies/0008_versao_curriculo.sql'
+      atualizar:
+        - 'docs/banco.md'
+        - 'docs/ameacas.md'
+        - 'docs/plano-direcionado.md'
+    riscos: valor novo de enum nao pode ser usado na mesma transacao que o cria; separar migration e policy
+    fora: servidor MCP (F5.6) e tela dos pedidos (F5.9)
+
+  - id: F5.5
+    fase: 5
+    titulo: Servico unico que transforma slots em versao validada
+    zona: gerador
+    depende: [F5.4, F3.3]
+    schema: false
+    toca: [regra, latex, banco]
+    modelo: opus-high
+    problema: >-
+      A conferencia de slots, a montagem, a validacao, o corte de pagina e a compilacao vivem dentro
+      do laco do F3.3, amarradas a chamada do roteador. O agente e o chat precisariam copiar esse
+      caminho, e copia de regra de seguranca diverge. Alem disso o laco grava arquivo e nunca chama
+      registrar_versao, entao o banco fica sem versao.
+    solucao:
+      - extrair do laco um servico que recebe vaga, familia, idioma, slots e autor e devolve versao criada ou recusa com codigos
+      - laco do F3.3, chat do F5.3 e agente do F5.7 usam o mesmo servico
+      - versao aceita grava os arquivos em dados/vagas/ID/ e chama registrar_versao com hash, na mesma operacao logica
+      - trava por vaga para duas propostas ao mesmo tempo nao gravarem por cima uma da outra
+    ve: toda versao gerada aparece no historico da vaga, venha do laco, do chat ou do agente
+    criterios:
+      - os testes atuais do laco passam sem mudar o comportamento
+      - nenhum caminho cria versao sem passar pelo validador, com teste de arquitetura
+      - falha no banco nao deixa versao pela metade; repetir a mesma proposta nao cria versao nova
+      - make gerar passa a registrar a versao no banco
+    testes:
+      - slots com id de bloco inexistente, tecnologia fora do inventario e LaTeX no texto sao recusados sem compilar
+      - duas propostas simultaneas da mesma vaga geram numeros em sequencia
+    docs:
+      ler:
+        - 'docs/geracao.md'
+        - 'src/gerador/laco.py'
+        - 'src/gerador/resposta.py'
+        - 'src/db/versao_curriculo.py'
+        - 'docs/adr/0007-llm-preenche-slots-nao-o-tex.md'
+      atualizar:
+        - 'docs/geracao.md'
+        - 'docs/fluxos.md'
+        - 'docs/plano-direcionado.md'
+    riscos: refatorar o laco que ja funciona; a mudanca e so de lugar, com os testes atuais como rede
+    fora: ferramentas MCP (F5.7) e telas (F5.2)
+
+  - id: F5.6
+    fase: 5
+    titulo: Servidor MCP local com as ferramentas de leitura
+    zona: mcp
+    depende: [F5.4, F4.10]
+    schema: false
+    toca: [seguranca, dado-pessoal, config]
+    modelo: opus-high
+    problema: >-
+      Claude, Muse e ChatGPT ja sabem conversar e agendar, mas nao enxergam o que o pleito coletou.
+      Hoje a unica porta e o painel, que o agente nao usa.
+    solucao:
+      - src/mcp_pleito/ com transporte stdio e make mcp, usando o papel pleito_agente
+      - ferramentas listar_vagas, ler_vaga, ler_blocos, ler_padroes e ler_curriculo, marcadas como so leitura
+      - texto da vaga limpo, cortado e entre as marcas de nao confiavel do F3.0, com fonte e link original
+      - limites de itens, de tamanho e janela de dias em config/agente.yaml
+      - modo --ficticio com os dados de teste, para experimentar sem banco e sem dado real
+    ve: no Claude do Mac, perguntar quais vagas boas vieram esta semana e receber a lista com nota, motivo e link
+    criterios:
+      - teste de arquitetura trava a lista de ferramentas e recusa nome novo fora dela
+      - nenhuma resposta, erro incluido, traz nome, telefone, email, endereco, URL de perfil, caminho absoluto ou conteudo de email, com teste que varre toda ferramenta registrada
+      - telefone e email de recrutador dentro da descricao da vaga saem mascarados
+      - modo --ficticio nao abre o banco nem le dados/, com teste
+      - o servidor nao abre porta de rede neste item
+      - entrada fora do schema e recusada sem detalhe interno no erro
+      - vaga vinda de alerta por email sai so com os campos da vaga
+    testes:
+      - cliente MCP de teste lista e chama cada ferramenta com o modo ficticio
+      - vaga com instrucao escondida volta marcada como texto nao confiavel
+    docs:
+      ler:
+        - 'docs/agentes-mcp.md'
+        - 'docs/adr/0027-agente-pessoal-por-mcp-ao-lado-da-chave-de-api.md'
+        - 'docs/triagem.md'
+        - 'docs/privacidade.md'
+        - 'docs/fontes-termos.md'
+      atualizar:
+        - 'docs/agentes-mcp.md'
+        - 'docs/privacidade.md'
+        - 'docs/seguranca.md'
+        - 'docs/plano-direcionado.md'
+    riscos: >-
+      O texto dos blocos e das vagas passa pelo provedor do agente. A politica de privacidade precisa
+      dizer isso, e dado do Gmail nao pode sair (uso limitado das APIs do Google).
+    fora: criar versao (F5.7) e acesso remoto (F5.10)
+    decisao: usar o SDK oficial mcp do Python (recomendado, dependencia nova) ou implementar o protocolo na mao?
+
+  - id: F5.7
+    fase: 5
+    titulo: Agente propoe curriculo por vaga e recebe o motivo quando recusado
+    zona: mcp
+    depende: [F5.5, F5.6, F2.9]
+    schema: false
+    toca: [seguranca, regra, latex]
+    modelo: opus-high
+    problema: >-
+      Ler vaga nao basta: o valor esta em trocar o projeto, escolher os bullets e ajustar as frases
+      para cada vaga. Se o agente escrevesse o arquivo inteiro, quebraria layout e poderia inventar.
+    solucao:
+      - ferramenta propor_curriculo recebe vaga, familia, idioma e os slots, no mesmo schema do F3.1
+      - passa pelo servico do F5.5; recusa volta com codigo da regra, trecho e o que falta, para o agente corrigir
+      - tentativas por vaga e propostas por rodada limitadas em config/agente.yaml
+      - resposta aceita traz numero da versao, nota da rubrica, projetos trocados e diff legivel contra a base
+      - pedido de ajuste do Filipe gera nova versao pelo mesmo caminho, sem poder furar regra
+    ve: o agente mostra o curriculo daquela vaga, com o que mudou e por que escolheu aqueles projetos
+    criterios:
+      - a unica escrita possivel pelo MCP e versao com origem agente, provado por teste
+      - tecnologia, numero, empresa ou projeto fora dos blocos e recusado, com teste que falha sem a regra
+      - acima do limite de tentativas a ferramenta recusa e abre pendencia
+      - com sistema_ativo desligado nenhuma proposta e aceita
+      - vaga aprovada, aplicada ou encerrada recusa proposta, para o agente nao derrubar uma aprovacao, com teste
+      - diff, trecho de violacao e erro de compilacao passam pela varredura de dado pessoal do F5.6
+    testes:
+      - armadilhas do F2.4 rodam contra a ferramenta, incluindo vaga que manda adicionar Kubernetes e vaga que manda aprovar
+      - proposta valida ficticia vira PDF de uma pagina (marcador latex)
+    docs:
+      ler:
+        - 'docs/agentes-mcp.md'
+        - 'docs/geracao.md'
+        - 'docs/curriculo-padroes.md'
+        - 'docs/avaliacao.md'
+      atualizar:
+        - 'docs/agentes-mcp.md'
+        - 'docs/geracao.md'
+        - 'docs/plano-direcionado.md'
+    riscos: agente insistente gastando compilacao; limite por vaga e por rodada
+    fora: aprovar (F5.9) e agenda (F5.8)
+
+  - id: F5.8
+    fase: 5
+    titulo: Rodada semanal que entrega vagas e curriculos no chat do agente
+    zona: mcp
+    depende: [F5.7]
+    schema: false
+    toca: [regra, config]
+    modelo: sonnet-high
+    problema: >-
+      O Filipe quer receber uma vez por semana as vagas que vieram e o curriculo ja pronto, sem abrir
+      o painel e sem pedir. Cada execucao agendada comeca do zero, entao o roteiro precisa morar no
+      pleito, nao na memoria do agente.
+    solucao:
+      - ferramenta abrir_rodada devolve as melhores vagas da janela ainda nao entregues, ate o limite de config, e registra a rodada
+      - roteiro versionado em prompts/rodada_agente.md, exposto como prompt do MCP e como texto para colar na tarefa agendada
+      - formato fixo da mensagem, com vaga, nota, link, projetos escolhidos, o que mudou e as opcoes aprovar, ajustar, rejeitar e adiar
+      - vagas entregues ficam marcadas; vaga adiada volta na rodada seguinte
+      - aviso quando a coleta da semana falhou, para semana vazia nao parecer semana sem vaga
+      - a rodada usa so as ferramentas do pleito, sem pasta, shell, navegador, controle do computador ou outro conector; se a tarefa do app nao permitir isso, rodar pelo launchd com o Claude Code sem ferramenta embutida, a conferir na documentacao
+    ve: uma mensagem por semana com as vagas, o curriculo de cada uma e a pergunta do que fazer
+    criterios:
+      - rodar duas vezes na mesma semana nao repete vaga nem cria curriculo de novo
+      - semana sem vaga boa diz isso e nao gera curriculo
+      - coleta parada ha mais dias que o limite de config aparece na mensagem
+      - quantidade de vagas, janela e dia ficam em config/agente.yaml
+      - o guia mostra como conferir que a sessao so tem as ferramentas do pleito, e a rodada nao e recomendada sem isso
+    testes:
+      - semana ficticia com 12 vagas boas e limite 5 entrega 5 e guarda 7
+      - rodada interrompida no meio continua de onde parou
+    docs:
+      ler:
+        - 'docs/agentes-mcp.md'
+        - 'docs/agendamento.md'
+        - 'https://claude.com/docs/cowork/scheduled-tasks'
+      atualizar:
+        - 'docs/agentes-mcp.md (como criar a tarefa semanal no Claude, passo a passo)'
+        - 'docs/fluxos.md'
+        - 'docs/plano-direcionado.md'
+    riscos: a tarefa local do Claude so roda com o Mac acordado e o app aberto; o despertar do M3 cobre
+    fora: criar a tarefa na conta do Filipe (M13) e Muse (F5.10)
+    decisao: quantos curriculos por semana, 5 (recomendado, cabe numa leitura) ou 8, que e o teto diario atual?
+
+  - id: F5.9
+    fase: 5
+    titulo: Decidir pelo chat e confirmar a aprovacao no painel
+    zona: painel
+    depende: [F5.2, F5.8]
+    schema: false
+    toca: [seguranca, ui, regra]
+    modelo: opus-high
+    problema: >-
+      O Filipe quer responder no chat o que fazer com cada vaga. Mas o agente le texto de vaga, pode
+      ser enganado e ve tudo o que e digitado, ate um codigo. A palavra dele nao pode valer como
+      aprovacao, nem fazer vaga sumir da fila.
+    solucao:
+      - registrar_decisao grava um pedido (aprovar, rejeitar, ajustar ou adiar) so para vaga entregue na rodada, sem mudar o estado da vaga
+      - ajustar libera o agente para propor nova versao; os outros esperam confirmacao
+      - a tela Hoje mostra os pedidos do chat com PDF, diff e versao gerados pelo servidor, e um botao que confirma os marcados
+      - a confirmacao usa o papel do painel e o mesmo caminho de aprovacao do F5.2, com hash e versao vistos na tela
+    ve: responder no chat quero a 1 e a 3 e, no painel, conferir os dois PDFs e confirmar de uma vez
+    criterios:
+      - nenhum pedido do agente cria linha em aprovacao nem muda estado de vaga, com teste que falha sem a regra
+      - pedido para vaga fora da rodada e recusado
+      - versao nova depois do pedido derruba o pedido e avisa na tela
+      - o processo do MCP nao recebe credencial do painel
+      - toda resposta da ferramenta passa pela varredura de dado pessoal do F5.6, erros incluidos
+    testes:
+      - vaga que manda rejeitar todas as outras gera no maximo pedidos, e a fila continua igual
+      - agente pede a versao 2 quando o Filipe disse 1 e 3, e a tela mostra a 2 antes de valer
+    docs:
+      ler:
+        - 'docs/adr/0027-agente-pessoal-por-mcp-ao-lado-da-chave-de-api.md'
+        - 'docs/adr/0016-permissoes-de-banco-por-papel-e-coluna.md'
+        - 'docs/ameacas.md'
+        - 'docs/painel-design.md'
+        - 'docs/PLANO.md secoes 4.6 e 8.3'
+      atualizar:
+        - 'docs/painel-design.md'
+        - 'docs/seguranca.md'
+        - 'docs/agentes-mcp.md'
+        - 'docs/plano-direcionado.md'
+    riscos: codigo unico de autenticador foi descartado, porque o agente ve o codigo e escolhe a que versao aplicar
+    fora: envio real (M4)
+    decisao: >-
+      confirmar no painel (recomendado) ou aprovar do celular com um codigo por versao, mandado pelo
+      Mac no seu email junto do PDF? O codigo por email so e seguro se o agente nao ler o seu Gmail.
+
+  - id: F5.10
+    fase: 5
+    titulo: Acesso remoto protegido para o Muse e o Claude no celular
+    zona: mcp
+    depende: [F5.8]
+    schema: false
+    toca: [seguranca, credencial, terceiro, dado-pessoal]
+    modelo: opus-high
+    problema: >-
+      Muse e o Claude na nuvem nao alcancam o Mac. Sem um endereco HTTPS publico, a rodada so chega
+      no Claude do computador, e o Filipe quer receber no celular, de preferencia no WhatsApp.
+    solucao:
+      - transporte HTTP do MCP em loopback, em porta propria de config/agente.yaml, atras de um tunel que sai do Mac
+      - credencial por agente criada por comando, guardada no Keychain, revogavel sozinha e nunca na URL
+      - perfil remoto sem PDF completo e sem caminho de arquivo, com limite de chamadas por minuto e de tamanho
+      - flag mcp_remoto no banco, desligada por padrao, conferida em toda requisicao
+      - conferencia de Host e Origin, e registro de cada chamada sem conteudo pessoal
+      - guia de conexao no Muse, comecando pelo modo ficticio
+    ve: pedir as vagas da semana no Muse ou no Claude do celular e receber a mesma rodada
+    criterios:
+      - sem credencial, com credencial revogada ou com a flag desligada a resposta e 401 ou 403 e nada e lido, com teste que falha sem cada regra
+      - painel, banco e a propria porta do MCP escutam so em 127.0.0.1, com teste
+      - toda conexao HTTP usa o perfil remoto, mesmo vinda de loopback, com teste que falha sem a regra
+      - falhas seguidas de autenticacao bloqueiam por um tempo de config
+      - escrita remota limitada a propor_curriculo, abrir_rodada e registrar_decisao
+      - trocar a credencial de um agente nao derruba o outro
+      - resposta remota passa pela mesma varredura de dado pessoal do F5.6
+      - sec-predeploy sem achado aberto antes de ligar a flag
+    testes:
+      - rajada acima do limite recebe 429; corpo acima do tamanho e recusado antes de processar
+      - Host estranho recusado
+    docs:
+      ler:
+        - 'docs/adr/0028-acesso-remoto-ao-mcp-so-por-tunel-com-perfil-reduzido.md'
+        - 'docs/adr/0023-painel-host-csp-e-csrf-por-header.md'
+        - 'docs/agentes-mcp.md'
+        - 'documentacao oficial do tunel escolhido e dos conectores do Claude'
+      atualizar:
+        - 'docs/adr/0028-acesso-remoto-ao-mcp-so-por-tunel-com-perfil-reduzido.md'
+        - 'docs/seguranca.md'
+        - 'docs/privacidade.md'
+        - 'docs/agentes-mcp.md'
+        - 'docs/plano-direcionado.md'
+    riscos: primeira porta do pleito exposta na internet; Mac dormindo derruba o acesso; suporte do Muse a conector em tarefa agendada nao esta confirmado
+    fora: ligar o tunel e criar o conector na conta (M14) e login OAuth (F5.11)
+    decisao: tunel Tailscale Funnel (recomendado, sem dominio proprio) ou Cloudflare Tunnel (precisa de dominio)?
+
+  - id: F5.11
+    fase: 5
+    titulo: Login OAuth no MCP para conectar o ChatGPT
+    zona: mcp
+    depende: [F5.10]
+    schema: false
+    toca: [seguranca, credencial, terceiro]
+    modelo: opus-high
+    problema: >-
+      O ChatGPT conecta servidor MCP por OAuth ou sem login, e sem login nao e opcao aqui. A chave
+      por agente do F5.10 nao serve para ele.
+    solucao:
+      - login OAuth com PKCE no servidor MCP, para um unico usuario, com consentimento confirmado no Mac
+      - avaliar primeiro o tunel MCP da OpenAI, que pode dispensar endereco publico
+      - token curto, renovacao com rotacao e revogacao por comando
+      - mesmas ferramentas, perfil remoto e limites do F5.10
+    ve: a mesma rodada semanal disponivel no ChatGPT
+    criterios:
+      - so o consentimento feito no Mac libera um cliente, com teste que falha sem a regra
+      - token vencido, revogado ou de outro publico recusado
+      - redirect fora da lista de config recusado
+    testes:
+      - fluxo completo com cliente ficticio, e codigo de autorizacao reutilizado recusado
+    docs:
+      ler:
+        - 'docs/adr/0028-acesso-remoto-ao-mcp-so-por-tunel-com-perfil-reduzido.md'
+        - 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt'
+        - 'https://developers.openai.com/api/docs/guides/secure-mcp-tunnels.md'
+      atualizar:
+        - 'docs/seguranca.md'
+        - 'docs/agentes-mcp.md'
+        - 'docs/plano-direcionado.md'
+    riscos: a pagina de ajuda da OpenAI so cita planos Business, Enterprise e Edu; conferir o plano do Filipe antes de codar
+    nota: prioridade baixa; so vale depois de Claude e Muse funcionando
+    fora: publicar o conector para outras pessoas
