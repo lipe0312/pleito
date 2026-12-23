@@ -191,8 +191,14 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   origem `chat` (só em vaga aguardando ou aprovada, auditoria por trigger) e nunca aprovação;
   `historico_versao_curriculo` marca a aprovada e a enviada; ligar o laço do F3.3 e as telas ficam
   para o F5.2 e o chat
+- [x] F5.4, papel do agente pessoal no banco (migrations `0006_origem_agente.sql` e
+  `0007_agente_e_familias.sql`, policies `0009_papel_agente.sql`): papel `pleito_agente` próprio, que
+  só insere versão de origem `agente`, rodada, entrega e pedido, com auditoria por trigger; a mesma
+  vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
+  confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
+  banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
-  F5.4 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
+  F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
 
 ## Contexto a ler antes de implementar
