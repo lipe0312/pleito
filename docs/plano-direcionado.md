@@ -212,6 +212,10 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
+- [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
+  Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
+  prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
+  resumo (`docs/banco.md`)
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
   F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade

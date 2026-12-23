@@ -1,0 +1,36 @@
+diretorio: dados/backup
+prefixo: "pleito-"
+formato_data: "%Y%m%d-%H%M%S"
+sufixo: .dump.enc
+banco: pleito
+prefixo_descartavel: pleito_restauracao_
+docker: /usr/local/bin/docker
+container: pleito-postgres
+openssl: /usr/bin/openssl
+iteracoes: 200000
+keychain:
+  binario: /usr/bin/security
+  servico: pleito-backup
+  conta: chave
+mensagens:
+  descricao: "Backup cifrado do banco; sem ação, grava um novo e apaga os vencidos"
+  gravado: "backup gravado: {arquivo}"
+  apagados: "backups vencidos apagados: {total}"
+  chave_criada: "chave do backup criada no Keychain. Guarde agora uma cópia no seu gerenciador de senhas: sem a chave, nenhum backup volta (docs/banco.md)."
+  chave_existe: "já existe uma chave do backup no Keychain; nada mudou. Trocar a chave deixa ilegíveis os backups já feitos."
+  sem_chave: "backup parado: a chave não está no Keychain. Se ainda não há backup, rode make backup-chave; se já há, devolva a chave antiga (docs/banco.md)."
+  keychain: "não deu para usar o Keychain ({erro}). Desbloqueie o Mac e rode de novo."
+  diretorio_link: "{caminho} é um atalho (symlink) e precisa ser uma pasta de verdade; nada foi gravado nem apagado."
+  ja_existe: "já existe o backup {arquivo}; espere um segundo e rode de novo."
+  falhou: "backup não gravado (pg_dump {despejo}, openssl {cifrador}); os antigos continuam lá. Confira o banco com make banco-status."
+  sistema: "o backup parou por falha do sistema ({erro}). Confira o Docker e o espaço em disco e rode de novo."
+  adulterado: "backup recusado: {arquivo} está incompleto, foi alterado ou usa outra chave. Use um anterior."
+  sem_backup: "nenhum backup íntegro em {caminho}: rode make backup."
+  banco_recusado: "restauração recusada: {banco} não é um banco descartável. O banco {real} nunca é alvo."
+  criar_banco: "não deu para criar o banco descartável {banco}; nada foi restaurado."
+  restauracao_falhou: "a restauração de {arquivo} falhou (openssl {decifrador}, pg_restore {restauro}). Tente um backup anterior."
+  apagar_banco: "o banco descartável {banco} não foi apagado; apague pelo pgAdmin."
+  contagem_falhou: "não deu para contar as linhas em {banco}."
+  sem_tabelas: "a restauração terminou sem nenhuma tabela: {arquivo} não serve."
+  restaurado: "restauração conferida: {arquivo}. O banco descartável já foi apagado."
+  linha: "{tabela}: {total}"
