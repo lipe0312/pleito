@@ -141,6 +141,47 @@ def test_texto_externo_malicioso_sai_escapado(cliente, rota):
     assert "&lt;img src=x onerror=alert(1)&gt;" in texto
 
 
+ORIGEM_EXTERNA = re.compile(
+    r"""(href|src|action|formaction|data|poster)\s*=\s*["']?\s*(?:https?:)?//""", re.IGNORECASE
+)
+
+
+def origens_externas_indevidas(texto: str) -> list[str]:
+    indevidas = []
+    for tag in re.findall(r"<[a-zA-Z][^>]*>", texto):
+        for atributo in ORIGEM_EXTERNA.findall(tag):
+            ancora_segura = (
+                re.match(r"<a\s", tag, re.IGNORECASE) is not None
+                and atributo.lower() == "href"
+                and 'rel="noopener noreferrer"' in tag
+            )
+            if not ancora_segura:
+                indevidas.append(tag)
+    return indevidas
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        '<a href="//host.example/x">',
+        '<a href="https://host.example" rel="noopener">',
+        '<base href="https://host.example/">',
+        '<area href="//host.example/x" rel="noopener noreferrer">',
+        '<link rel="stylesheet" href="https://host.example/a.css">',
+        '<script src="//host.example/a.js">',
+        '<img src=https://host.example/a.png>',
+        '<form action="https://host.example/x">',
+    ],
+)
+def test_checagem_de_origem_externa_acusa(tag):
+    assert origens_externas_indevidas(tag) == [tag]
+
+
+def test_checagem_de_origem_externa_aceita_ancora_segura_e_caminho_local():
+    boa = '<a href="https://host.example/x" target="_blank" rel="noopener noreferrer">'
+    assert origens_externas_indevidas(boa + '<link href="/assets/painel.css">') == []
+
+
 @pytest.mark.parametrize("rota", ["/hoje", "/candidaturas"])
 def test_pagina_nao_tem_script_nem_estilo_inline_nem_origem_externa(cliente, rota):
     resposta = cliente.get(rota)
@@ -150,7 +191,7 @@ def test_pagina_nao_tem_script_nem_estilo_inline_nem_origem_externa(cliente, rot
     assert not re.search(r"<style\b", texto)
     assert not re.search(r"\sstyle=", texto)
     assert not re.search(r"<[a-zA-Z][^>]*\son\w+\s*=", texto)
-    assert not re.search(r"""(?:src|href)=["']?(?:https?:)?//""", texto)
+    assert origens_externas_indevidas(texto) == []
     assert "/assets/painel.css" in texto
     assert "default-src 'none'" in resposta.headers["content-security-policy"]
 
@@ -168,6 +209,12 @@ def test_pagina_entrega_o_token_csrf_ao_htmx(cliente, rota):
 
 
 class RepositorioQuebrado:
+    def vagas_do_dia(self, inicio, fim, limite):
+        raise RuntimeError("senha=segredo-que-nao-pode-vazar")
+
+    def descartes_do_dia(self, inicio, fim):
+        raise RuntimeError("senha=segredo-que-nao-pode-vazar")
+
     def eventos_do_dia(self, inicio, fim):
         raise RuntimeError("senha=segredo-que-nao-pode-vazar")
 
@@ -183,6 +230,9 @@ def test_falha_na_leitura_mostra_erro_sem_detalhe(rota):
     from src.db.conexao import ConfiguracaoBancoInvalida
 
     class SemBanco(RepositorioQuebrado):
+        def vagas_do_dia(self, inicio, fim, limite):
+            raise ConfiguracaoBancoInvalida("senha=segredo-que-nao-pode-vazar")
+
         def eventos_do_dia(self, inicio, fim):
             raise ConfiguracaoBancoInvalida("senha=segredo-que-nao-pode-vazar")
 
@@ -235,6 +285,10 @@ class CursorFalso:
         self.ultima = sql
 
     def fetchall(self):
+        if "split_part" in self.ultima:
+            return [("duplicata", 2)]
+        if "pleito.auditoria" in self.ultima:
+            return []
         if "pleito.pendencia" in self.ultima:
             return [(7, "captcha", "<b>x</b>", "Vaga A", "Empresa A", AGORA)]
         if "pleito.evento_email" in self.ultima and "LATERAL" not in self.ultima:

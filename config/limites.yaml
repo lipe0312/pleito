@@ -45,6 +45,9 @@ agendamento:
   log: dados/agendamento/launchd.log
   socorro: monitor
   rotinas:
+    descoberta:
+      comando: ["/usr/bin/make", "descobrir"]
+      horario: descoberta
     gmail_organizar:
       comando: ["/usr/bin/make", "gmail-organizar"]
       intervalo: email_intervalo_min

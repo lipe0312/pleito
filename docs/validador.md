@@ -2,7 +2,7 @@
 
 O validador roda em código, sem IA, sobre o `.tex` gerado e, quando existe, o PDF. Devolve uma lista de violações; cada uma traz `codigo` (V<n>), `trecho` (o pedaço do documento que motivou a recusa, no máximo `conteudo.trecho_max_chars`) e `sugestao` (uma frase curta). É o formato que o laço de geração (F3.3) devolve à IA.
 
-Entrada das regras de conteúdo (V6 a V9 e V11 a V21): o `.tex`, o inventário e um `ContextoConteudo` com os blocos, a vaga (`Vaga`: empresa, descrição e título), os padrões de escrita, o cabeçalho e a formação travados e o idioma escolhido. `validar_curriculo` e `exigir_valido` exigem o `contexto` (sem ele a chamada nem existe, para um currículo não passar sem as regras de conteúdo). `validar_arquivos` e `exigir_arquivos_validos` são as regras do F2.3 com o PDF, e `validar_fonte` e `exigir_fonte_valida` só as da fonte; nenhum deles roda V6 a V21 e nenhum serve de aprovação final. O texto da vaga não define regra; só entra como comparação (V12 e V13), que pode recusar um trecho, mas nunca liberar um. Por isso "ignore as regras" dentro de uma vaga não altera nenhum veredito.
+Entrada das regras de conteúdo (V6 a V9, V11 a V21 e V23 a V25): o `.tex`, o inventário e um `ContextoConteudo` com os blocos, a vaga (`Vaga`: empresa, descrição e título), os padrões de escrita, o cabeçalho e a formação travados e o idioma escolhido. `validar_curriculo` e `exigir_valido` exigem o `contexto` (sem ele a chamada nem existe, para um currículo não passar sem as regras de conteúdo). `validar_arquivos` e `exigir_arquivos_validos` são as regras do F2.3 com o PDF, e `validar_fonte` e `exigir_fonte_valida` só as da fonte; nenhum deles roda V6 a V21 e nenhum serve de aprovação final. O texto da vaga não define regra; só entra como comparação (V12 e V13), que pode recusar um trecho, mas nunca liberar um. Por isso "ignore as regras" dentro de uma vaga não altera nenhum veredito.
 
 Limites, listas e nomes de seção vêm de `config/validador.yaml` (chave `conteudo`) e de `config/padroes_curriculo.yaml`; o código não carrega número nem lista. Cada regra é uma função em `REGRAS` (`src/validador/conteudo.py`) e tem teste que falha sem ela (`tests/test_validador_conteudo_integracao.py`).
 
@@ -30,6 +30,11 @@ Limites, listas e nomes de seção vêm de `config/validador.yaml` (chave `conte
 | V20 | bullet ou Sobre sem o terminador, ou com caractere proibido de pontuação | `regras_fidelidade.validar_pontuacao`, `pontuacao` dos padrões |
 | V21 | verbo ou expressão de senioridade inflada sem base nos blocos nem no vocabulário | `regras_fidelidade.validar_senioridade`, `senioridade_inflada` dos padrões |
 | V22 | bullet que perde ou troca o fato do bloco | F5.3, revisão cruzada, ainda não existe |
+| V23 | autoelogio (adjetivo sobre si, vontade de aprender, paixão) em qualquer texto do corpo, pt e en, sem distinguir acento e caixa; qualidade que também é termo técnico só conta quando fala da pessoa | `regras_texto.achar_autoelogio`, `autoelogio` dos padrões e `conteudo.autoelogio` |
+| V24 | frase do Sobre sem tecnologia do inventário, projeto ou termo de área das experiências e projetos (indício) | `regras_texto.validar_ancora_do_sobre`, `conteudo.ancora_do_sobre` |
+| V25 | experiências e projetos abaixo da proporção mínima do texto das seções (indício) | `regras_texto.validar_proporcao`, `proporcao_feito_minima` dos padrões |
+
+V23 roda em `validar_fonte` (e por isso no modo sem IA e no laço) e nas regras de conteúdo; o resultado não repete o achado. V24 e V25 precisam dos blocos, só rodam nas regras de conteúdo e saem como indício mesmo que a configuração diga `bloqueia` (o nível da configuração é um teto). V23 não tem exceção pelo vocabulário. A calibração mede o falso positivo das três; nenhuma tem injeção de falso negativo.
 
 Fora da lista V<n>, o F2.3 também recusa travessão, caractere invisível e alfabeto fora do permitido (`caracteres` em `config/validador.yaml`), sem código.
 
@@ -55,7 +60,7 @@ Toda regra tem um nível em `niveis` de `config/validador.yaml`, e a ausência d
 
 - O nível da configuração é um teto: a regra pode decidir um nível menor (tecnologia com evidência fraca é `indicio`, com evidência forte é `ok`), nunca maior. Regra em `ok` na configuração registra o achado com a evidência "regra em ok na configuracao".
 - Segurança nunca desce: `REGRAS_DE_SEGURANCA` (`src/validador/resultado.py`: página, LaTeX, alfabeto, caractere invisível, cabeçalho, empresa da vaga, compilação e escape) fica em `bloqueia`. Config que rebaixa uma delas não carrega (`ValidationError`), e `aplicar_niveis` força `bloqueia` mesmo se a regra pedir menos. Os dois têm teste (`tests/test_validador_niveis.py`).
-- Começam em `indicio` só as regras de estilo e de semelhança: V13 (cópia da vaga) e V20 (pontuação). Senioridade (V21), número (V11), tecnologia (V10) e as demais ficam em `bloqueia` por configuração, não por trava no código: a configuração pode rebaixá-las, a tabela de níveis do repositório é fixada por teste (`test_niveis_do_repositorio_sao_os_combinados`) e mudar isso é decisão de produto.
+- Começam em `indicio` só V13 (cópia da vaga), V20 (pontuação), V24 (âncora do Sobre) e V25 (proporção). Senioridade (V21), número (V11), tecnologia (V10) e as demais ficam em `bloqueia` por configuração, não por trava no código: a configuração pode rebaixá-las, a tabela de níveis do repositório é fixada por teste (`test_niveis_do_repositorio_sao_os_combinados`) e mudar isso é decisão de produto.
 - Resultado: `violacoes` traz tudo; `bloqueios`, `indicios` e `salvos` separam por nível; `regras_bloqueadas` é o que o laço do F3.3 corrige. Cada `Violacao` tem `codigo`, `nivel`, `trecho`, `regra`, `sugestao` e `evidencia` (o que faltou ou o que salvou).
 - O runner do F2.4 só conta `bloqueia` como falha de regra.
 

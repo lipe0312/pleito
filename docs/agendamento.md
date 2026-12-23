@@ -15,6 +15,12 @@ versionado e nunca é instalado pelo agente.
   - intervalo: roda quando o intervalo menos a tolerância passou desde a última execução.
 - O registro fica em `dados/agendamento/execucoes.json` (fora do git).
 
+A primeira rotina é `descoberta` (`make descobrir`, `docs/coleta.md`), no horário
+`horarios.descoberta`. Ela roda antes do resumo, e o `retry_ao_acordar` vale para ela. Sem
+inventário ou com a triagem quebrada ela fica registrada como `falha`. Com `sistema_ativo`
+desligado fica como `ok`, e o `agendamento.log` diz "pulada, sistema desligado". O relatório sai no
+mesmo log.
+
 ## Monitor das janelas
 
 `make monitor` roda como última rotina, no horário `horarios.monitor`. Ele só lê o registro e

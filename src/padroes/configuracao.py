@@ -75,6 +75,16 @@ class ConfiguracaoSobre(Estrito):
     frases_vazias: PorIdioma
 
 
+class Autoelogio(Estrito):
+    expressoes: PorIdioma
+    pessoais: PorIdioma
+    qualidades: PorIdioma
+    pessoas: PorIdioma
+    autorreferencia: PorIdioma
+    intensificadores: PorIdioma
+    depois: PorIdioma
+
+
 class Pontuacao(Estrito):
     terminador_bullet: str
     separador_interno: Fragmento
@@ -113,6 +123,8 @@ class ConfiguracaoPadroes(Estrito):
     senioridade_inflada: SenioridadeInflada
     bullet: ConfiguracaoBullet
     sobre: ConfiguracaoSobre
+    autoelogio: Autoelogio
+    proporcao_feito_minima: float = Field(ge=0, le=1)
     termos_em_ingles_na_versao_pt: Lista
     pontuacao: Pontuacao
     foco_sobre: Annotated[dict[Identificador, PorIdioma], Field(min_length=1)]
@@ -132,6 +144,13 @@ class ConfiguracaoPadroes(Estrito):
             self.senioridade_inflada.verbos,
             self.senioridade_inflada.expressoes,
             self.sobre.frases_vazias,
+            self.autoelogio.expressoes,
+            self.autoelogio.pessoais,
+            self.autoelogio.qualidades,
+            self.autoelogio.pessoas,
+            self.autoelogio.autorreferencia,
+            self.autoelogio.intensificadores,
+            self.autoelogio.depois,
             *self.foco_sobre.values(),
         ]
         if any(set(lista) != esperado for lista in por_idioma):

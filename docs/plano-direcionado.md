@@ -37,10 +37,18 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   de `config/fontes.yaml`, `empresas_alvo`, descoberta por tentativa gravada como sugestão e
   relatório por fonte (`docs/coleta.md`); as três fontes seguem `ativa: false` até os termos serem
   lidos
+- [x] F4.8, `make completar-vagas` (`src/coletor/complemento.py`): vaga de alerta sem descrição
+  recebe a do board público da empresa no Greenhouse ou no Ashby; o link do ATS fica na
+  `auditoria`; sem migration; roda dentro do `make descobrir`, antes da triagem (`docs/coleta.md`)
 - [x] F4.2, funil de triagem em `src/triagem/` (duplicata, filtros, pré-nota sem IA, pontuação final
   só para as `vagas_pre_pontuadas_max` melhores acima de `pre_nota_minima_para_forte`, com cache por
   hash); sem migration, o motivo do descarte e a nota ficam em `vaga.motivo_descarte` e `vaga.nota`;
   prompt em `prompts/pontuar_vaga.md` para a F2.4 citar; ordem e limites em `docs/triagem.md`
+- [x] F4.10, `make descobrir` (`src/triagem/rotina.py`) coleta as fontes de `rodada_diaria.fontes`,
+  grava sem duplicar, completa a vaga de alerta e roda o funil; com `sistema_ativo` desligado a
+  rodada é pulada inteira e com o tier desligado não chama o roteador; rotina `descoberta` no
+  agendamento; sem migration; relatório e regras em `docs/coleta.md`; para rodar sozinha faltam o
+  M3 e ligar `sistema_ativo`
 - [x] F4.3, `make coletar-alertas` (`src/coletor/alertas_*.py`, `config/alertas.yaml`): gatilho de 7
   regras em ordem fixa separa alerta de vaga do resto dos emails do LinkedIn; só `alerta_vaga` gera
   vaga (uma por cartão completo, URL canônica sem rastreio), mensagem de recrutador vira
@@ -77,6 +85,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   dia, vagas por etapa com o último email; leitura só `SELECT` pelo papel do painel
   (`src/painel/repositorio.py`); `make painel-ficticio` sobe o painel com fixture fictícia, sem
   banco (padrões em `docs/painel-design.md`)
+- [x] F4.9, vagas boas do dia na tela Hoje (nota, motivo, fonte, link original e alertas) com os
+  descartes agregados por motivo, e resumo diário com a contagem real, as 3 primeiras e os emails de
+  plataforma por tipo; vaga sem IA sai marcada como pré-nota (`docs/painel-design.md`)
 - [x] F1.7, agendamento por launchd em `src/agendamento/`: `make agendamento-plist` gera o plist
   de `config/limites.yaml` (várias janelas de horário mais o intervalo do Gmail) em
   `dados/agendamento/`, sem instalar; o executor aplica `retry_ao_acordar` e registra cada
@@ -134,6 +145,10 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   blocos), nunca versionados; termo do vocabulário não vira cópia, tecnologia nova nem senioridade
   inflada; `make validador-calibrar` mede falso positivo e falso negativo por regra sobre o
   conjunto do F2.4 contra as metas de `calibracao` (detalhes em `docs/validador.md`)
+- [x] F2.9, autoelogio (adjetivo sobre si, vontade de aprender, paixão) bloqueia em qualquer texto
+  do currículo, pt e en (V23, lista em `autoelogio` de `config/padroes_curriculo.yaml`); frase do
+  Sobre sem âncora nos blocos (V24) e experiências e projetos abaixo de `proporcao_feito_minima`
+  (V25) saem como indício; `prompts/gerar_slots.md` na versão 2 (`docs/curriculo-padroes.md`)
 - [x] F3.0, padrões escritos do currículo em `config/padroes_curriculo.yaml` (validado por pydantic,
   `src/padroes/`) e `docs/curriculo-padroes.md`; `prompts/gerar_slots.md` versionado, montado a
   partir do yaml (versão e hash graváveis por tentativa, vaga só dentro da marcação de dado não
@@ -191,8 +206,14 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   origem `chat` (só em vaga aguardando ou aprovada, auditoria por trigger) e nunca aprovação;
   `historico_versao_curriculo` marca a aprovada e a enviada; ligar o laço do F3.3 e as telas ficam
   para o F5.2 e o chat
+- [x] F5.4, papel do agente pessoal no banco (migrations `0006_origem_agente.sql` e
+  `0007_agente_e_familias.sql`, policies `0009_papel_agente.sql`): papel `pleito_agente` próprio, que
+  só insere versão de origem `agente`, rodada, entrega e pedido, com auditoria por trigger; a mesma
+  vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
+  confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
+  banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
-  F5.4 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
+  F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
 
 ## Contexto a ler antes de implementar
