@@ -1,7 +1,8 @@
 # Agentes pessoais por MCP
 
 Como Claude, Muse ou ChatGPT usam o que o pleito já construiu. Decisões nas ADRs 0027 e 0028;
-itens F2.9, F4.10 e F5.4 a F5.11 no `config/backlog.yaml`. Nada desta página existe em `src/` ainda.
+itens F2.9, F4.10 e F5.4 a F5.11 no `config/backlog.yaml`. Pronto: as cinco ferramentas de leitura
+(F5.6), em `src/mcp_pleito/`. As de escrita ainda não existem.
 
 ## Divisão de trabalho
 
@@ -59,6 +60,75 @@ Semana sem vaga boa: a mensagem diz isso e nenhum currículo é gerado.
 Não existe ferramenta para aprovar, enviar candidatura, ler email, ler arquivo, rodar
 SQL, rodar comando ou mudar config. Um teste de arquitetura trava a lista.
 
+## Ligar no Claude do Mac
+
+1. Para experimentar sem banco e sem dado real, use `mcp-ficticio` no lugar de `mcp` no passo 3.
+2. Com dado real, preencha `POSTGRES_AGENT_PASSWORD` no `.env` e rode `make migrar`. Os blocos do
+   currículo também pedem `make conteudo` e o cabeçalho em `dados/conteudo/cabecalho.yaml`.
+3. No menu Claude, abra Settings, Developer, Edit Config e junte este trecho, trocando
+   `<PASTA_DO_PLEITO>` pelo caminho completo da pasta:
+
+```json
+{
+  "mcpServers": {
+    "pleito": {
+      "command": "/usr/bin/make",
+      "args": ["-s", "--no-print-directory", "-C", "<PASTA_DO_PLEITO>", "mcp"]
+    }
+  }
+}
+```
+
+4. Feche o Claude por completo, abra de novo e confira as cinco ferramentas em Connectors.
+5. Antes de conversar, deixe a sessão como manda "Condições da sessão do agente".
+6. Pergunte: "quais vagas boas vieram esta semana?"
+
+Pelo terminal, a sessão só com as ferramentas do pleito é
+`claude --tools "" --strict-mcp-config --mcp-config <ARQUIVO_COM_O_TRECHO>`: sem ferramenta embutida
+e sem outro servidor MCP.
+
+O registro de cada chamada vai para o stderr, que o Claude guarda em `~/Library/Logs/Claude`. Ele tem
+o nome da ferramenta e o tipo da falha, nunca texto de vaga nem dado pessoal. O stdout é só do
+protocolo.
+
+## Regras das ferramentas de leitura
+
+- **Transporte.** Só stdio, sem porta de rede. O banco é lido pelo componente `agente`, em transação
+  só de leitura.
+- **Limites.** Dias, itens e tamanho ficam em `config/agente.yaml` e valem mesmo que o agente peça
+  mais. `cortado: true` avisa que algo foi encurtado.
+- **Vagas visíveis.** Só as abertas, de `triada` a `aprovada`, dentro da janela de dias. Etapa que
+  nasce de email (teste, entrevista, oferta, recusa) não aparece, nem vaga descartada.
+  `ler_curriculo` segue a mesma regra: sem a vaga visível, o currículo gravado não sai.
+- **Vagas de alerta por email.** Entram por padrão. Para tirá-las, troque
+  `vagas.incluir_alertas_de_email` para `false` em `config/agente.yaml` e reinicie o Claude. Vale na
+  consulta ao banco e em toda ferramenta: some da lista, da leitura e do currículo. O corte é pela
+  fonte: sai toda vaga das fontes que `config/alertas.yaml` alimenta (hoje LinkedIn, Gupy e Solides).
+- **Texto de terceiros.** Título, empresa, local, motivo e descrição saem sem HTML e sem caractere
+  invisível, cortados e entre as marcas do F3.0. Marca falsa dentro do texto é trocada. Link fora do
+  formato, ou com contato dentro, sai vazio.
+- **Contato.** Toda resposta passa por uma varredura única, que troca email, telefone, endereço, URL
+  de perfil e caminho do Mac por `[contato removido]`. Ela também usa o cabeçalho pessoal para achar
+  o nome e o contato do Filipe; sem o cabeçalho, `ler_blocos` e `ler_curriculo` recusam.
+- **Motivo da nota.** Vem da view `motivo_da_nota`, que só tem vaga, motivo e alertas da última
+  pontuação. O agente não lê a auditoria. Vaga só com pré-nota diz que a nota foi calculada sem IA.
+- **`sistema_ativo`.** A flag para coleta, triagem e escrita. A leitura continua com ela desligada.
+
+A máscara reconhece formatos conhecidos e pode deixar passar o resto. Ainda escapam:
+
+- nome de recrutador e contato escrito por extenso ("sete um nove oito...");
+- telefone fixo sem DDD separado por espaço (`3333 4444`), que se confunde com par de anos, e celular
+  em grupos de três sem DDD (`988 887 777`) ou com pontos (`71.988.887.777`), que se confunde com
+  número grande;
+- telefone logo depois de `$`, que se confunde com salário;
+- endereço sem vírgula todo em minúsculas, com número de um dígito, com número que parece ano ou em
+  rodovia;
+- telefone no caminho do link, ou só com dígitos num parâmetro de id (`gh_jid`, `jobId`), porque o id
+  da vaga tem o mesmo formato;
+- encurtador de link que não seja `lnkd.in`.
+
+No sentido contrário, um link com número de 10 a 13 dígitos em parâmetro que não é de id sai vazio.
+
 ## O que sai do Mac
 
 | Dado | Agente local | Agente remoto |
@@ -71,14 +141,27 @@ SQL, rodar comando ou mudar config. Um teste de arquitetura trava a lista.
 | `.env`, Keychain e `segredos/` | nunca | nunca |
 
 "Agente local" fala com o servidor por stdio, mas o modelo ainda roda na nuvem do provedor. A
-diferença é que nada fica exposto na internet. Vaga vinda de alerta por email sai só com os campos
-da vaga, e telefone ou email de recrutador dentro da descrição é mascarado.
+diferença é que nada fica exposto na internet. De alerta por email saem os campos extraídos dele
+(título, empresa, local e link), que vêm do Gmail e chegam ao provedor do agente. Telefone ou email de
+recrutador na descrição é mascarado quando está num formato conhecido.
 
 ## Condições da sessão do agente
 
 As travas acima só valem se o agente fala com o pleito apenas pelo MCP. Na rodada semanal ele roda
 sem pasta, shell, navegador, controle do computador e outros conectores, com memória e uso para
-treino desligados. Um agente com acesso ao Mac contorna o MCP (ADR 0027).
+treino desligados. O pleito não tem como verificar essas opções: confira na conta. Um agente com
+acesso ao Mac contorna o MCP (ADR 0027).
+
+Vale também para consulta avulsa. Riscos cobertos em `docs/ameacas.md`:
+
+| Ameaça | O que o F5.6 garante | O que depende da sessão |
+| --- | --- | --- |
+| A16, vaga manda aprovar ou enviar | não existe ferramenta para isso | nenhum outro conector que envie ou publique |
+| A17, agente inventa experiência | blocos e inventário aprovados vêm prontos | conferir o texto até o F5.7 validar no servidor |
+| A18, servidor usado por terceiro | nenhuma porta de rede | não expor por túnel antes do F5.10 |
+| A19, dado pessoal no provedor | varredura em toda resposta | memória e uso para treino desligados |
+| A20, pedido diferente do que foi dito | nada é gravado | nada |
+| A21, agente contorna o MCP | nada, está fora do alcance do servidor | sem pasta, shell, navegador e outros conectores |
 
 ## Por que o chat não aprova sozinho
 
