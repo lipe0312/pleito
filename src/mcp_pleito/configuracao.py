@@ -87,6 +87,7 @@ class Mascaras(Estrito):
     endereco: Padroes
     caminho: Padroes
     url: Padroes
+    url_sem_esquema: Padroes
 
 
 class TextosDaResposta(Estrito):

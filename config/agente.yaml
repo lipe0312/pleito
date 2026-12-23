@@ -98,7 +98,7 @@ mascaras:
     - '(?<![\d.,])0?\d{2}[\s.\-\u2010-\u2015]{1,3}9?[\s.\-\u2010-\u2015]?\d{4}[\s.\-\u2010-\u2015]{0,3}\d{4}(?!\d)'
     - '(?<![\d.,])\d{3}[\s.\-\u2010-\u2015]\d{3}[\s.\-\u2010-\u2015]\d{4}(?!\d)'
     - '(?<!\d)\d{10,13}(?!\d)'
-    - '(?<!\d)(?!(?:19|20)\d{2}\s?[\-\u2010-\u2015]\s?(?:19|20)\d{2}(?!\d))9?\d{4}\s?[\-\u2010-\u2015]\s?\d{4}(?!\d)'
+    - '(?<![\d$])(?<!\$\s)(?!\d{2,3}00\s?[\-\u2010-\u2015]\s?\d{2}00(?!\d))(?!(?:19|20)\d{2}\s?[\-\u2010-\u2015]\s?(?:19|20)\d{2}(?!\d))9?\d{4}\s?[\-\u2010-\u2015]\s?\d{4}(?!\d)'
     - '(?<![\d.,$])(?<!\$ )9[ .]?\d{4}[ .]\d{4}(?!\d)'
     - '(?<![\d.,$])(?<!\$ )0?\d{2}[ \-]9\d{2}[ \-]\d{3}[ \-]\d{3}(?!\d)'
   endereco:
@@ -108,7 +108,9 @@ mascaras:
   caminho:
     - '(?:file://)?(?<![\w.])(?:/(?:Users|home|root|private|var|tmp|etc|opt|usr|Volumes|Library|Applications|mnt)(?=/)|~(?=/)|[A-Za-z]:\\)[^\s"''<>]*'
   url:
-    - '(?:https?://|www\.)[^\s"''<>)\]]+'
+    - '(?:https?://|www\.)[^\s"<>]*[^\s"<>)\].,;:!?'']'
+  url_sem_esquema:
+    - '(?<![\w.\-])(?:[\w\-]{1,63}\.){1,8}[\w\-]{2,63}(?::\d{1,5})?[/?#][^\s"<>]*[^\s"<>)\].,;:!?'']'
 
 textos:
   aviso: >-
@@ -164,7 +166,7 @@ ferramentas:
   ler_curriculo:
     titulo: Ler o currículo de uma vaga
     descricao: >-
-      Devolve a versão atual do currículo de uma vaga, com os slots, o que mudou desde a versão
-      anterior e as regras que o validador apontou. Não traz contato nem o PDF.
+      Devolve a versão atual do currículo gerado para uma vaga aberta, aprovada ou não, com os slots, o
+      que mudou desde a versão anterior e as regras que o validador apontou. Não traz contato nem o PDF.
     parametros:
       vaga_id: Número da vaga, como veio em listar_vagas.

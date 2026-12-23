@@ -134,7 +134,7 @@ class Mascara:
         self._marca = re.compile(regras.marca.pattern, re.IGNORECASE)
         self._no_link = _compilar([*proibidos_no_link, *pessoais])
         self._contato = _compilar(contato)
-        self._url = _compilar(p.pattern for p in regras.url)
+        self._url = _compilar(p.pattern for p in (*regras.url, *regras.url_sem_esquema))
         self._id_na_busca = re.compile(self._link.parametro_de_id.pattern, re.IGNORECASE)
         self._identificador = re.compile(self._link.identificador.pattern, re.IGNORECASE)
         self._no_texto = _compilar([*proibidos_no_link, *contato, *pessoais, *so_do_curriculo])
@@ -174,13 +174,24 @@ class Mascara:
             return False
         formas = self._decodificacoes(busca[0], unquote_plus)
         return formas is None or any(
-            self._parametro_com_contato(parametro)
-            for forma in formas
-            for parametro in ENTRE_PARAMETROS.split(self._visivel(forma))
+            self._proibido_no_link(forma)
+            or any(map(self._parametro_com_contato, ENTRE_PARAMETROS.split(forma)))
+            for forma in map(self._visivel, formas)
+        )
+
+    def _proibido_no_link(self, aberto: str) -> bool:
+        return any(padrao.search(aberto) for padrao in (self._marca, *self._no_link))
+
+    def _url_com_contato(self, url: str) -> bool:
+        formas = self._decodificacoes(url, unquote)
+        return (
+            formas is None
+            or self._proibido_no_link(self._visivel(formas[-1]))
+            or self._contato_na_busca(url)
         )
 
     def _url_sem_contato(self, achado: re.Match[str]) -> str:
-        return self._neutro if self._contato_na_busca(achado.group()) else achado.group()
+        return self._neutro if self._url_com_contato(achado.group()) else achado.group()
 
     def _sem_contato(self, texto: str) -> str:
         for padrao in self._url:
@@ -218,13 +229,7 @@ class Mascara:
             return None
         if dominio_do_link(url, self._link.esquemas) is None:
             return None
-        formas = self._decodificacoes(url, unquote)
-        if formas is None or self._contato_na_busca(url):
-            return None
-        aberto = unicodedata.normalize("NFKC", formas[-1])
-        if self._marca.search(aberto) or any(p.search(aberto) for p in self._no_link):
-            return None
-        return LinkConferido(url)
+        return None if self._url_com_contato(url) else LinkConferido(url)
 
     def fixo(self, texto: str) -> TextoMarcado:
         return TextoMarcado(texto)

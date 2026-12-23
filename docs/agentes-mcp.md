@@ -53,7 +53,7 @@ Semana sem vaga boa: a mensagem diz isso e nenhum currículo é gerado.
 | `ler_vaga` | leitura | F5.6 | descrição limpa e marcada como texto não confiável |
 | `ler_blocos` | leitura | F5.6 | blocos, projetos e inventário aprovados, sem contato |
 | `ler_padroes` | leitura | F5.6 | regras de escrita e formato dos slots |
-| `ler_curriculo` | leitura | F5.6 | slots, diff, violações e versão atual de uma vaga |
+| `ler_curriculo` | leitura | F5.6 | slots, diff, violações e versão atual de uma vaga aberta, aprovada ou não |
 | `propor_curriculo` | escrita | F5.7 | valida, compila e cria versão, ou recusa com motivo |
 | `registrar_decisao` | escrita | F5.9 | grava o pedido de aprovar, rejeitar, ajustar ou adiar; só vale depois de confirmado no painel |
 
@@ -120,14 +120,21 @@ A máscara reconhece formatos conhecidos e pode deixar passar o resto. Ainda esc
 - telefone fixo sem DDD separado por espaço (`3333 4444`), que se confunde com par de anos, e celular
   em grupos de três sem DDD (`988 887 777`) ou com pontos (`71.988.887.777`), que se confunde com
   número grande;
-- telefone logo depois de `$`, que se confunde com salário;
+- telefone sem DDD logo depois de `$`, ou com os dois lados terminados em 00 (`3300-4400`), que se
+  confunde com salário;
+- nome e sobrenome em parâmetros separados do link;
+- contato codificado com `%` fora de uma URL, ou em URL sem domínio (`/vaga?tel=...`) ou com aspas
+  duplas, `<` ou `>` no meio;
 - endereço sem vírgula todo em minúsculas, com número de um dígito, com número que parece ano ou em
   rodovia;
 - telefone no caminho do link, ou só com dígitos num parâmetro de id (`gh_jid`, `jobId`), porque o id
   da vaga tem o mesmo formato;
 - encurtador de link que não seja `lnkd.in`.
 
-No sentido contrário, um link com número de 10 a 13 dígitos em parâmetro que não é de id sai vazio.
+No sentido contrário, também se perde texto útil. Faixa salarial de quatro dígitos sem `$` e com valor
+quebrado (`4550-6550`) vira `[contato removido]`, e um link com essa faixa sai vazio. O mesmo vale
+para link com número de 10 a 13 dígitos em parâmetro que não é de id. URL com contato dentro de um
+texto sai inteira, não só o contato.
 
 ## O que sai do Mac
 
@@ -135,6 +142,7 @@ No sentido contrário, um link com número de 10 a 13 dígitos em parâmetro que
 | --- | --- | --- |
 | texto da vaga, com fonte e link original | sim | sim |
 | blocos, projetos e inventário | sim | sim |
+| currículos gerados para as vagas abertas, aprovados ou não | sim | sim |
 | nome, telefone, email e endereço | não | não |
 | PDF completo | só o caminho do arquivo | não |
 | conteúdo de email, remetente e eventos | nunca | nunca |

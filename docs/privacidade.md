@@ -29,8 +29,8 @@ a classificação de mensagens ambíguas, trechos podem ser enviados à API da O
 e a política de dados dela.
 
 Quando o autor ligar um agente pessoal (por exemplo, o Claude) ao servidor MCP local, o texto das
-vagas e o conteúdo profissional do currículo que ele aprovou passam pelo provedor desse agente, sob
-os termos dele. Antes disso, uma máscara automática procura nome, telefone, email, endereço e links
+vagas, os blocos aprovados e os currículos gerados para as vagas abertas, aprovados ou não, passam
+pelo provedor desse agente, sob os termos dele. Antes disso, uma máscara automática procura nome, telefone, email, endereço e links
 de perfil do autor, e telefone ou email de recrutador dentro do anúncio, e troca o que acha. Ela
 reconhece formatos conhecidos: um contato escrito de outro jeito pode escapar.
 
@@ -70,8 +70,8 @@ own job search. It has no other users. With the author's OAuth consent it reads 
 (scope `gmail.modify`). All processing happens on the author's own computer; there are no project
 servers. Gmail data is not sold, shared or used for advertising. If the author enables message
 classification, excerpts may be sent to the OpenAI API under its terms. If the author
-connects a personal agent to the local MCP server, job postings and approved résumé content go
-through that agent's provider. An automatic mask first looks for the author's name and contact
+connects a personal agent to the local MCP server, job postings, the approved blocks and
+the résumés generated for open jobs, approved or not, go through that agent's provider. An automatic mask first looks for the author's name and contact
 details, and for recruiters' phone numbers and emails, and replaces what it finds. It recognizes
 known formats: contact details written in another way may get through. Email bodies, senders and
 subjects are not sent to the agent. From a job alert received in Gmail, the fields extracted from the

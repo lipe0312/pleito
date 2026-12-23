@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -356,3 +357,26 @@ def test_toda_plataforma_de_alerta_e_coberta_pela_chave():
     assert set(fontes_escondidas(configuracao_sem_alertas())) == {p["fonte"] for p in plataformas}
     assert "linkedin_alertas" in fontes_escondidas(configuracao_sem_alertas())
     assert fontes_escondidas(configuracao_agente()) == []
+
+
+@pytest.mark.parametrize(
+    ("documento", "frase"),
+    [
+        (
+            "docs/privacidade.md",
+            "os blocos aprovados e os currículos gerados para as vagas abertas, aprovados ou não",
+        ),
+        (
+            "docs/privacidade.md",
+            "the approved blocks and the résumés generated for open jobs, approved or not",
+        ),
+        ("docs/agentes-mcp.md", "currículos gerados para as vagas abertas, aprovados ou não"),
+    ],
+)
+def test_documento_diz_que_curriculo_nao_aprovado_vai_ao_agente(documento, frase):
+    texto = (Path(__file__).resolve().parents[1] / documento).read_text(encoding="utf-8")
+    assert frase in " ".join(texto.split())
+
+
+def test_descricao_da_ferramenta_diz_que_o_curriculo_pode_nao_estar_aprovado():
+    assert "aprovada ou não" in configuracao_agente().ferramentas["ler_curriculo"].descricao

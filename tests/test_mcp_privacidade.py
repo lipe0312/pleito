@@ -114,6 +114,16 @@ def test_nenhuma_ferramenta_registrada_vaza_dado_pessoal(modo):
         "rh%2540empresa.com",
         "https://empresa.example/v?tel=%2B55%2071%2098888-7777",
         "https://empresa.example/v#tel=%252B55%252071%252098888-7777",
+        "3333 - 4444",
+        "98888-7700",
+        "https://empresa.example/x?q=(a)&t=71%2098888%2D7777",
+        "https://empresa.example/x?q=[a]&t=71%2098888%2D7777",
+        "https://empresa.example/x?q='a'&t=71%2098888%2D7777",
+        "(https://empresa.example/x?t=71%2098888%2D7777)",
+        "www.empresa.example/x?q=(a)&t=71%2098888%2D7777",
+        "empresa.example/x?t=71%2098888%2D7777",
+        "vagas.empresa.example?q=(a)&t=71%2098888%2D7777",
+        "empresa.example:8080/x#t=71%2098888%2D7777",
         "https://wa.me/5571988887777",
         "https://lnkd.in/ana123",
         "lnkd.in/ana123",
@@ -153,6 +163,13 @@ def test_contato_na_descricao_sai_mascarado(contato):
         "Mais de 10.000.000 de usuários e 99,9% de uptime",
         "Veja https://empresa.example/vagas/backend",
         "Python 3.11, C# e Node.js",
+        "Salario 5000-7000",
+        "R$ 4500 - 6500",
+        "R$4550-6550",
+        "US$ 4550–6550",
+        "bolsa 1500-2000",
+        "Faixa 9500 - 12000 e 95000-7000",
+        "https://empresa.example/v?salario=5000-7000",
         "Salário de R$ 95000 2026",
         "US$ 95000 1200 de bônus",
         "Entre 2026 2027 e 2028",
@@ -162,6 +179,9 @@ def test_contato_na_descricao_sai_mascarado(contato):
         "Escritório na Avenida Paulista 10 dias por mês",
         "Evento na Avenida Paulista 2026",
         "A rua da empresa tem 120 pessoas",
+        "CLT e/ou PJ, node.js/express, asp.net/c#, v1.2/v1.3 e 1.800/2.200",
+        "Detalhes (https://empresa.example/vagas/backend). E [aqui](empresa.example/v?a=b).",
+        "Busca em empresa.example/v?q=c%2B%2B&dia=2026-12-23",
         "Crescemos 50%40 no ano",
     ],
 )
@@ -275,6 +295,13 @@ def test_texto_vazio_nao_vira_bloco(vazio):
         "https://empresa.example/v?gh_jid=4012345678%26tel%3D71988887777",
         "https://empresa.example/v?gh_jid=71%2098888-7777",
         "https://empresa.example/v?71988887777",
+        "https://empresa.example/v?tel=3333-4444",
+        "https://empresa.example/v?tel=%2B351%2021%20123%204567",
+        "https://empresa.example/v#tel=%2B351+21+123+4567",
+        "https://empresa.example/v?n=Zuleika+Andrade",
+        "https://empresa.example/v?n=Zuleika%2BAndrade",
+        "https://empresa.example/v#n=Zuleika+Ficticia+de+Andrade",
+        "https://empresa.example/v?n=Zuleika%252BAndrade",
         "https://empresa.example/v#tel=71988887777",
         "https://empresa.example/v#fale-71%2098888-7777",
         "https://empresa.example/v?onde=Rua%20das%20Flores,%20123",
@@ -302,6 +329,9 @@ def test_link_estranho_nao_sai(url):
         "https://empresa.example/vagas?gh_jid=4012345678",
         "https://empresa.example/vagas?gh_jid=40123456789&gh_src=abc123",
         "https://empresa.example/vagas#gh_jid=4012345678",
+        "https://empresa.example/v?salario=5000-7000",
+        "https://empresa.example/v?salario=R%24+4550-6550",
+        "https://empresa.example/v?q=c%2B%2B+junior&local=Salvador+BA",
         "https://www.linkedin.com/jobs/search?currentJobId=4099999999",
         "https://empresa.gupy.io/job?jobId=71988887777&utm_source=linkedin",
         "https://empresa.example/v?ashby_jid=3f2b8c1e-1111-4222-8333-444455556666",
@@ -343,6 +373,25 @@ def test_curriculo_esconde_cidade_e_qualquer_url_mas_vaga_mantem_a_propria_cidad
     assert "Cidade Exemplo, EX" in mascara(True).varrer(texto)
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://empresa.example/v?n=Zuleika+Andrade",
+        "https://empresa.example/v?n=Zuleika%20Andrade",
+        "https://empresa.example/Zuleika%20Andrade",
+        "empresa.example/v#n=Zuleika+Andrade",
+    ],
+)
+@pytest.mark.parametrize("texto_de_vaga", [True, False])
+def test_nome_codificado_em_url_dentro_do_texto_e_mascarado(url, texto_de_vaga):
+    assert mascara(texto_de_vaga).varrer(f"em ({url}).") == f"em ({NEUTRO})."
+
+
+def test_url_do_curriculo_com_parentese_sai_inteira():
+    texto = "Publiquei em (https://portfolio.example/x?q=(a)/privado)."
+    assert mascara(False).varrer(texto) == f"Publiquei em ({NEUTRO})."
+
+
 def test_usuario_publico_da_config_e_mascarado():
     usuario = carregar("conteudo")["sincronizacao"]["github"]["usuario"]
     assert mascara(False).varrer(f"projeto de {usuario} no ar") == f"projeto de {NEUTRO} no ar"
@@ -354,12 +403,19 @@ def test_marca_falsa_no_curriculo_tambem_e_neutralizada():
 
 def test_texto_enorme_nao_trava_a_mascara():
     pedacos = ("a", "<", "1", "a@", "(", "- ", "Zuleika ", "TEXTO_", "Rua A ", "9 ", "a%", "25")
+    pedacos += ("5000-", "$ ", "www.", "a.b", "a.", "https://", ")", "https://a.b/?(", "a.b/?&")
     for pedaco in pedacos:
         mascara().nao_confiavel(pedaco * 60000, 6000)
 
 
 def test_link_enorme_com_codificacao_repetida_nao_trava_a_mascara():
     assert miolo(mascara().nao_confiavel(f"https://a.example/?x=%{'25' * 60000}", 500)) == NEUTRO
+
+
+@pytest.mark.parametrize("fim", ["", ")" * 60000, "&" * 60000, "(a)" * 20000, "a.b/" * 15000])
+def test_url_enorme_no_texto_nao_trava_a_mascara(fim):
+    mascara().nao_confiavel(f"https://a.example/?x=1{fim}", 6000)
+    mascara().nao_confiavel(f"a.example/?x=1{fim}", 6000)
 
 
 def test_config_recusa_marca_que_nao_reconhece_a_marcacao():
