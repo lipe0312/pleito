@@ -71,7 +71,7 @@ def _comando_versao(
             vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
             prompt_versao, modelo, origem
         )
-        VALUES (%s, 'dados', 'pt', %s, 'cv.tex', 'cv.pdf', %s, %s, 'prompt-v1', 'modelo-x',
+        VALUES (%s, 'dados_ml_ia', 'pt', %s, 'cv.tex', 'cv.pdf', %s, %s, 'prompt-v1', 'modelo-x',
                 %s::pleito.origem_versao)
         RETURNING id
         """,
@@ -133,7 +133,7 @@ def test_versao_guarda_vaga_numero_nivel_hash_prompt_modelo_origem_e_regras(tran
     vaga_id = _vaga(transacao)
     nova = NovaVersao(
         vaga_id=vaga_id,
-        familia="dados",
+        familia="dados_ml_ia",
         idioma="pt",
         caminho_tex="dados/vagas/1/cv.tex",
         caminho_pdf="dados/vagas/1/cv.pdf",
@@ -184,7 +184,7 @@ def test_registrar_versao_numera_a_sequencia_da_vaga(transacao):
                 transacao,
                 NovaVersao(
                     vaga_id=vaga_id,
-                    familia="dados",
+                    familia="dados_ml_ia",
                     idioma="pt",
                     caminho_tex="cv.tex",
                     caminho_pdf="cv.pdf",
@@ -242,7 +242,7 @@ def test_versao_e_imutavel_ate_para_o_dono_do_banco(transacao):
         "prompt_versao = 'outro'",
         "modelo = 'outro'",
         "origem = 'chat'",
-        "paginas = 1, familia = 'backend'",
+        "paginas = 1, familia = 'backend_arquitetura'",
     )
     for alteracao in alteracoes:
         with pytest.raises(psycopg.errors.RestrictViolation):
@@ -730,7 +730,7 @@ def test_chat_nao_grava_versao_sem_vaga(transacao):
                 vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
                 origem
             )
-            VALUES (NULL, 'dados', 'pt', 1, 'a.tex', 'a.pdf', %s, 1, 'chat')
+            VALUES (NULL, 'dados_ml_ia', 'pt', 1, 'a.tex', 'a.pdf', %s, 1, 'chat')
             """,
             (hashlib.sha256(b"sem-vaga").digest(),),
         )

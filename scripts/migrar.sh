@@ -6,6 +6,11 @@ set -a
 source .env
 set +a
 
+if [[ ! "${POSTGRES_AGENT_PASSWORD:-}" =~ ^[A-Za-z0-9_-]*$ ]]; then
+    echo "ERRO: POSTGRES_AGENT_PASSWORD aceita so letras, numeros, _ e -" >&2
+    exit 1
+fi
+
 psql_owner() {
     docker compose exec -T \
         -e POSTGRES_APP_PASSWORD="$POSTGRES_APP_PASSWORD" \
@@ -37,5 +42,14 @@ for arquivo in db/migrations/*.sql db/policies/*.sql; do
         echo "ja aplicado $arquivo"
     fi
 done
+
+if [ -n "${POSTGRES_AGENT_PASSWORD:-}" ]; then
+    printf "ALTER ROLE pleito_agente_login WITH LOGIN PASSWORD '%s';\n" \
+        "$POSTGRES_AGENT_PASSWORD" | psql_owner
+    echo "login do agente ativo"
+else
+    echo "ALTER ROLE pleito_agente_login WITH NOLOGIN PASSWORD NULL;" | psql_owner
+    echo "login do agente desligado"
+fi
 
 echo "$aplicadas arquivo(s) aplicado(s) nesta execucao"

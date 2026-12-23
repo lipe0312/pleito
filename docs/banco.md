@@ -23,7 +23,7 @@ app nativo torna ele desnecessario.
 | host e porta | 127.0.0.1:5432 | 127.0.0.1:55432 |
 | sobe com | `brew services` (ja ativo) | `make banco` |
 | banco | `MATA_60_2026_2` | `pleito` |
-| roles | `mainfilipe`, `aluno` | `pleito_owner`, `pleito_app_login`, `pleito_painel_login` |
+| roles | `mainfilipe`, `aluno` | `pleito_owner`, `pleito_app_login`, `pleito_painel_login`, `pleito_agente_login` |
 
 ## Passo 1: ir para a pasta e criar o .env
 
@@ -177,6 +177,7 @@ a rotacao a senha nova autentica e a antiga passa a ser recusada.
 | `POSTGRES_PASSWORD` | `.env`, fora do git, `chmod 600` | permissao de arquivo |
 | `POSTGRES_APP_PASSWORD` | idem | idem |
 | `POSTGRES_PANEL_PASSWORD` | idem | idem |
+| `POSTGRES_AGENT_PASSWORD` (opcional) | idem | idem |
 | a mesma, para o psql | `~/.pgpass`, `chmod 600` | permissao de arquivo |
 | a mesma, no pgAdmin | store interno do pgAdmin | master password do pgAdmin |
 | master password do pgAdmin | seu gerenciador de senhas | fora da maquina |
@@ -194,8 +195,14 @@ nao cair no historico; nunca reaproveitada entre o cluster da materia e o do ple
 | `pleito_painel` | painel | select e escrita limitada a configuracao, respostas, aprovacao e flags |
 | `pleito_leitura` | consulta e metricas | apenas select |
 | `pleito_chat` | chat de edicao (sem login ainda) | le `vaga` e `versao_curriculo`; insere versao de origem `chat`; nunca toca aprovacao nem candidatura |
+| `pleito_agente` | agente pessoal por MCP | le `vaga`, `versao_curriculo`, rodada, entrega, o nome da empresa e da fonte e a flag `sistema_ativo`; insere versao de origem `agente`, rodada, entrega e pedido; nao atualiza nem apaga nada |
 
-Os quatro ultimos nao tem login (o do `pleito_chat` e a senha dele chegam com o item do chat).
+Fora o owner, nenhum desses papeis tem login direto (o do `pleito_chat` e a senha dele chegam com o
+item do chat). `pleito_agente_login` herda so `pleito_agente` e nasce desabilitado. Cada
+`make migrar` ajusta o login ao `.env`: com `POSTGRES_AGENT_PASSWORD` preenchida, liga o login e
+grava essa senha, enviada por stdin; sem a variavel, ou com ela vazia, desliga o login e apaga a
+senha. Para revogar o acesso do agente, apague o valor e rode `make migrar`; sessao ja aberta segue
+ate fechar.
 `pleito_app_login` herda `pleito_app` e
 `pleito_painel_login` herda `pleito_painel`; cada um recebe uma senha diferente. A migracao
 `db/policies/0002_usuario_app.sql` configura a senha da aplicacao. O login do painel fica
@@ -275,6 +282,38 @@ conectam ao banco.
   expirada, da ultima versao e com o hash dela (consumida nao basta: a aplicacao nao refaz sozinha
   o ciclo `aprovada` e `aguardando_aprovacao`), e `aplicada_*` exige candidatura da vaga. O teste confere que toda transicao de `config/eventos_email.yaml` esta na tabela.
 
+## Agente pessoal: rodada, entrega e pedido
+
+`db/migrations/0006_origem_agente.sql`, `0007_agente_e_familias.sql` e
+`db/policies/0009_papel_agente.sql` (F5.4, ADR 0027). O valor novo do enum fica sozinho no `0006`
+porque o Postgres nao deixa usa-lo na transacao que o cria.
+
+| tabela | guarda | quem escreve |
+| --- | --- | --- |
+| `rodada_agente` | agente e quando abriu | agente insere |
+| `entrega_agente` | rodada, vaga, versao, agente, quando foi entregue e a decisao confirmada | agente insere sem decisao; a decisao vem do pedido confirmado, por trigger |
+| `pedido_decisao` | o que o Filipe respondeu no chat: `aprovar`, `rejeitar`, `ajustar` ou `adiar`, com motivo | agente insere; so o painel preenche `confirmado_em`, uma vez |
+
+- `versao_curriculo.agente` guarda o nome do agente e so existe na origem `agente`. O nome e o que o
+  agente declara: serve para historico, nao para autorizar.
+- A mesma vaga e versao nao e entregue duas vezes. Pedido so entra para vaga e versao entregues
+  naquela rodada, por aquele agente (chave estrangeira composta).
+- Pedido e confirmacao nao mudam `vaga.estado` nem criam `aprovacao`. Aprovar continua sendo o
+  `INSERT` do painel em `aprovacao`.
+- O agente so grava versao em vaga `triada`, `pontuada`, `variante_gerada` ou
+  `aguardando_aprovacao`, e nunca com aprovacao valida: versao nova derruba aprovacao, e o agente
+  nao pode fazer isso.
+- Toda escrita do agente gera, por trigger, uma linha em `auditoria` com ator `agente:<nome>`. O
+  papel nao le nem escreve `auditoria`.
+- `historico_versao_curriculo` ganhou `agente` e `entregue_em`.
+- As familias do banco sao as de `foco_sobre` em `config/padroes_curriculo.yaml`. Na migracao,
+  `backend` vira `backend_arquitetura`, `dados` e `ia` viram `dados_ml_ia`, `fullstack` vira
+  `fullstack_frontend`. Familia nova na config pede migration, e um teste compara as duas listas.
+
+Antes de aplicar em banco com dados, tire um `pg_dump`: `dados` e `ia` se juntam e nao se separam
+depois. Se `resposta_banco` tiver a mesma pergunta e idioma nas duas, a migration falha pela
+`resposta_unica` e nada do `0007` e aplicado. Reverter e restaurar o dump.
+
 ## O que o banco garante sozinho
 
 Regras que nao dependem do codigo estar correto, porque vivem como constraint ou politica RLS.
@@ -295,6 +334,8 @@ Todas verificadas contra um Postgres 16 real:
 - token de aprovacao expirado ou ja consumido nao pode ser consumido de novo
 - aprovacao invalidada por versao nova nao pode ser consumida (`aprovacao_consome`)
 - transicao de estado fora da maquina do plano 4.11 falha (`vaga_transicao_de_estado`)
+- o agente pessoal nao aprova, nao envia, nao le email e nao confirma o proprio pedido
+  (`db/policies/0009_papel_agente.sql`)
 
 ## Desligar
 
