@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -26,7 +27,10 @@ ACOES_DE_ESTADO = (PEDIR, CRIAR, INCERTO, RECUSAR)
 
 COLUNAS = """
 SELECT ev.id, ev.vaga_id, v.titulo, e.nome, ev.dominio, ev.autenticado, ev.fila,
-       ev.recebido_em, ev.payload -> 'entrevista'
+       ev.recebido_em, ev.payload -> 'entrevista',
+       (SELECT max(novo.recebido_em)
+        FROM pleito.evento_email novo
+        WHERE novo.vaga_id = ev.vaga_id AND novo.recebido_em > ev.recebido_em)
 FROM pleito.evento_email ev
 LEFT JOIN pleito.vaga v ON v.id = ev.vaga_id
 LEFT JOIN pleito.empresa e ON e.id = v.empresa_id
@@ -38,10 +42,10 @@ LIMIT %s
 """
 SQL_UM = f"{COLUNAS} WHERE ev.tipo = %s AND ev.id = %s"
 SQL_ACOES = """
-SELECT DISTINCT ON (entidade_id) entidade_id, acao
+SELECT entidade_id, acao, count(*)
 FROM pleito.auditoria
 WHERE entidade = %s AND entidade_id = ANY(%s) AND acao = ANY(%s)
-ORDER BY entidade_id, id DESC
+GROUP BY entidade_id, acao
 """
 SQL_REGISTRAR = """
 INSERT INTO pleito.auditoria (ator, acao, entidade, entidade_id, depois)
@@ -61,11 +65,18 @@ class RepositorioCompromissos(Protocol):
 
     def um(self, identificador: int) -> CompromissoDoEmail | None: ...
 
-    def ultimas_acoes(self, ids: Sequence[str]) -> dict[str, str]: ...
+    def contar_acoes(self, ids: Sequence[str]) -> dict[str, dict[str, int]]: ...
 
     def registrar(
         self, acao: str, id_no_calendar: str, depois: Mapping[str, object]
     ) -> None: ...
+
+
+def _agrupar(linhas: Iterable[tuple[str, str, int]]) -> dict[str, dict[str, int]]:
+    agrupadas: dict[str, dict[str, int]] = {}
+    for identificador, acao, total in linhas:
+        agrupadas.setdefault(identificador, {})[acao] = total
+    return agrupadas
 
 
 class CompromissosNoBanco:
@@ -87,10 +98,11 @@ class CompromissosNoBanco:
         linhas = self._consultar(SQL_UM, (Etapa.ENTREVISTA.value, identificador))
         return CompromissoDoEmail(*linhas[0]) if linhas else None
 
-    def ultimas_acoes(self, ids: Sequence[str]) -> dict[str, str]:
+    def contar_acoes(self, ids: Sequence[str]) -> dict[str, dict[str, int]]:
         if not ids:
             return {}
-        return dict(self._consultar(SQL_ACOES, (ENTIDADE, list(ids), list(ACOES_DE_ESTADO))))
+        parametros = (ENTIDADE, list(ids), list(ACOES_DE_ESTADO))
+        return _agrupar(self._consultar(SQL_ACOES, parametros))
 
     def registrar(self, acao: str, id_no_calendar: str, depois: Mapping[str, object]) -> None:
         with conectar(COMPONENTE) as conexao, conexao.cursor() as cursor:
@@ -131,7 +143,8 @@ class CompromissosEmMemoria:
                 CompromissoDoEmail(
                     **{
                         **bruto,
-                        "recebido_em": agora,
+                        "recebido_em": agora - timedelta(days=1),
+                        "email_mais_novo": agora if bruto.get("email_mais_novo") else None,
                         "entrevista": _entrevista_ficticia(bruto["entrevista"], agora),
                     }
                 )
@@ -145,12 +158,13 @@ class CompromissosEmMemoria:
     def um(self, identificador: int) -> CompromissoDoEmail | None:
         return next((c for c in self._compromissos if c.id == identificador), None)
 
-    def ultimas_acoes(self, ids: Sequence[str]) -> dict[str, str]:
-        return {
-            registro.id_no_calendar: registro.acao
+    def contar_acoes(self, ids: Sequence[str]) -> dict[str, dict[str, int]]:
+        contagem = Counter(
+            (registro.id_no_calendar, registro.acao)
             for registro in self.registros
             if registro.id_no_calendar in ids and registro.acao in ACOES_DE_ESTADO
-        }
+        )
+        return _agrupar((ident, acao, total) for (ident, acao), total in contagem.items())
 
     def registrar(self, acao: str, id_no_calendar: str, depois: Mapping[str, object]) -> None:
         self.registros.append(Registro(acao, id_no_calendar, dict(depois)))

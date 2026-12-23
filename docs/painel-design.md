@@ -112,7 +112,10 @@ Gradiente, glassmorphism, emoji como ícone, sombra pesada, texto centralizado e
 - **Botão:** um por linha, com o efeito escrito acima. Em simulação ele diz "Simular evento".
 - **Confira no email:** entrevista sem data segura, não autenticada, em fila ou no passado aparece com o
   motivo e sem botão.
-- **Resposta do clique:** troca a linha pelo resultado em `role="status"`. "Pode ter sido criado" fica em
+- **Avisos:** presumido (com o prefixo "Presumido:") e email mais novo da mesma vaga saem em
+  `p.presumido`, na cor de atenção. O botão é descrito pelo título da linha (`aria-describedby`).
+- **Resposta do clique:** troca a linha pelo resultado em `role="status"`, que recebe o foco por
+  `autofocus` (o HTMX local foca o trecho trocado); a página aberta por GET não rouba o foco. "Pode ter sido criado" fica em
   atenção, com "Tentar de novo".
 
 ## Preview (implementado no F1.6)

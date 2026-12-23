@@ -24,10 +24,22 @@ evento:
   duracao_max_min: 720
   texto_max_chars: 80
   formato_data: "%d/%m/%Y"
-  sem_empresa: Empresa não informada
   sem_titulo: vaga sem título
   titulo: "Entrevista: {vaga} ({empresa})"
+  titulo_sem_empresa: "Entrevista: {vaga}"
   descricao: "Criado pelo pleito a partir do email de {dominio}, recebido em {recebido}. Confira o horário e o link da reunião no email original."
+  descricao_fuso: "Fuso presumido: {fuso}."
+  descricao_duracao: "Duração presumida: {minutos} minutos."
+
+nomes_de_fuso:
+  America/Sao_Paulo: horário de Brasília
+  America/New_York: horário de Nova York
+  America/Los_Angeles: horário de Los Angeles
+  Europe/Lisbon: horário de Lisboa
+  Europe/London: horário de Londres
+  Europe/Berlin: horário de Berlim
+
+motivos_de_limite: [rateLimitExceeded, userRateLimitExceeded, quotaExceeded, dailyLimitExceeded]
 
 janela_dias: 120
 limite: 100
@@ -47,16 +59,11 @@ tela:
   formato_local: "%d/%m %H:%M"
   quando: "{dia}, {data}, das {inicio} às {fim} ({fuso})"
   horario_local: "No seu horário: {quando}."
-  fuso_presumido: "O email não diz o fuso. Usei o {fuso}: confira no email antes de clicar."
-  duracao_presumida: "O email não diz a duração. Usei {minutos} minutos."
+  fuso_presumido: "Presumido: {fuso}. O email não diz o fuso, confira nele antes de clicar."
+  duracao_presumida: "Presumido: {minutos} minutos de duração. O email não diz quanto dura."
+  email_mais_novo: "Chegou outro email desta vaga em {quando}. Confira se a entrevista mudou antes de clicar."
+  email_mais_novo_criado: "Chegou outro email desta vaga em {quando}. Se a entrevista mudou, ajuste a agenda à mão."
   recebido: "Email de {dominio}, recebido em {quando}"
-  nomes_de_fuso:
-    America/Sao_Paulo: horário de Brasília
-    America/New_York: horário de Nova York
-    America/Los_Angeles: horário de Los Angeles
-    Europe/Lisbon: horário de Lisboa
-    Europe/London: horário de Londres
-    Europe/Berlin: horário de Berlim
   rotulo_titulo: Título na agenda
   rotulo_descricao: Descrição na agenda
   efeito_simulacao: "Simulação: o botão só registra o que seria criado. Nada vai para a sua agenda."
@@ -70,8 +77,8 @@ tela:
     simulacao: {rotulo: Simulação, classe: neutro}
     impedido: {rotulo: Sem evento, classe: atencao}
   impedimentos:
-    nao_autenticado: "O remetente não foi autenticado. Abra o email e confirme se ele é da empresa antes de marcar."
-    em_fila: "Este email ainda está para classificar ou é suspeito. Resolva isso antes de marcar."
+    nao_autenticado: "O remetente não passou na checagem de autenticidade, então o pleito não cria este evento. Confira no email se ele é mesmo da empresa e, se for, marque na agenda à mão."
+    em_fila: 'Este email está na fila "{fila}" do painel, então o pleito não cria este evento. Confira no email e, se for o caso, marque na agenda à mão.'
     sem_data: "Não achei uma data segura no email. Abra o email e marque na agenda à mão."
     passada: "O horário lido no email já passou. Se foi remarcada, abra o email mais novo."
   estados:
@@ -87,7 +94,8 @@ tela:
     sem_acesso: "O Google negou o acesso. Confira se a Google Calendar API está ativa e rode make calendar-autorizar de novo."
     token_indisponivel: "O Google não liberou o acesso agora. Nada foi criado. Tente de novo em alguns minutos."
     recusado: "O Google recusou o evento. Nada foi criado. Marque na agenda à mão."
-    trava: "O pleito barrou o pedido antes de sair, porque ele fugia do permitido. Nada foi criado."
+    trava: "O pleito não enviou o pedido, por uma regra de segurança. Nada foi criado. Marque na agenda à mão."
+    limite_de_uso: "O Google limitou os pedidos agora. Nada foi criado. Tente de novo em alguns minutos."
     sem_banco: "Não consegui registrar o pedido no banco, então nada foi criado. Rode make banco-status e tente de novo."
     inexistente: "Este email de entrevista não existe mais. Recarregue a página."
   status:

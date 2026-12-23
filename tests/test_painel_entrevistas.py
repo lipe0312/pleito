@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -10,8 +11,8 @@ import pytest
 import respx
 from fastapi.testclient import TestClient
 
-from src.calendar.agenda import Agenda
-from src.calendar.cliente import criar_evento
+from src.calendar.agenda import Agenda, estado_das_acoes
+from src.calendar.cliente import Estado, criar_evento
 from src.calendar.repositorio import (
     CRIAR,
     INCERTO,
@@ -93,6 +94,11 @@ def test_tela_mostra_tambem_o_horario_local_quando_o_fuso_e_outro():
     assert TEXTOS["horario_local"].format(quando="12/11 16:00") in texto
 
 
+def _impedimento(motivo: str) -> str:
+    rotulo = carregar("painel")["tipos_evento"]["classificar"]["rotulo"]
+    return TEXTOS["impedimentos"][motivo].format(fila=rotulo)
+
+
 IMPEDIDOS = [
     ({"autenticado": False}, "nao_autenticado"),
     ({"fila": "classificar"}, "em_fila"),
@@ -105,7 +111,7 @@ IMPEDIDOS = [
 @pytest.mark.parametrize("campos,motivo", IMPEDIDOS)
 def test_sem_condicao_a_tela_explica_e_nao_mostra_botao(campos, motivo):
     texto = html.unescape(_montar(compromisso(**campos), ligada=True)[0].get("/entrevistas").text)
-    assert TEXTOS["impedimentos"][motivo] in texto
+    assert _impedimento(motivo) in texto
     assert "hx-post" not in texto
 
 
@@ -116,7 +122,7 @@ def test_servidor_confere_de_novo_no_post(campos, motivo):
         cliente, memoria = _montar(compromisso(**campos), ligada=True)
         resposta = _clicar(cliente)
         assert resposta.status_code == 409
-        assert TEXTOS["impedimentos"][motivo] in html.unescape(resposta.text)
+        assert _impedimento(motivo) in html.unescape(resposta.text)
         assert (rota.call_count, _acoes(memoria)) == (0, [])
 
 
@@ -177,6 +183,127 @@ def test_recusa_do_google_explica_e_deixa_tentar_de_novo():
         assert _acoes(memoria) == [PEDIR, RECUSAR]
 
 
+SELO_INCERTO = TEXTOS["selos"]["incerto"]["rotulo"]
+SELO_CRIADO = TEXTOS["selos"]["criado"]["rotulo"]
+
+
+@pytest.mark.parametrize(
+    "acoes,estado",
+    [
+        ([], None),
+        ([PEDIR], Estado.INCERTO),
+        ([PEDIR, RECUSAR], None),
+        ([PEDIR, INCERTO], Estado.INCERTO),
+        ([PEDIR, INCERTO, PEDIR, RECUSAR], Estado.INCERTO),
+        ([PEDIR, PEDIR, RECUSAR], Estado.INCERTO),
+        ([PEDIR, PEDIR, RECUSAR, RECUSAR], None),
+        ([PEDIR, PEDIR, CRIAR, RECUSAR], Estado.CRIADO),
+        ([PEDIR, CRIAR, PEDIR, INCERTO], Estado.CRIADO),
+        ([PEDIR, INCERTO, PEDIR, CRIAR, PEDIR, RECUSAR], Estado.CRIADO),
+    ],
+)
+def test_criar_prevalece_e_recusar_so_encerra_o_proprio_pedido(acoes, estado):
+    assert estado_das_acoes({acao: acoes.count(acao) for acao in acoes}) is estado
+
+
+def test_timeout_e_depois_falha_de_token_mantem_confira_a_agenda():
+    with respx.mock() as mock:
+        mock.post(CFG.url_token).mock(
+            side_effect=[
+                httpx.Response(200, json={"access_token": "a"}),
+                httpx.Response(400, json={"error": "invalid_grant"}),
+            ]
+        )
+        rota_do_evento(mock, [httpx.ReadTimeout("t")])
+        cliente, memoria = _montar(compromisso(), ligada=True)
+        _clicar(cliente)
+        resposta = html.unescape(_clicar(cliente).text)
+        assert _acoes(memoria) == [PEDIR, INCERTO, PEDIR, RECUSAR]
+        assert TEXTOS["resultados"]["sem_autorizacao"] in resposta
+        assert TEXTOS["estados"]["incerto"] in resposta
+        for texto in (resposta, html.unescape(cliente.get("/entrevistas").text)):
+            assert SELO_INCERTO in texto
+
+
+def test_duas_abas_a_recusa_de_uma_nao_apaga_o_evento_que_a_outra_criou():
+    memoria = CompromissosEmMemoria([compromisso()])
+
+    def criar_enquanto_a_outra_aba_cria(corpo):
+        memoria.registrar(PEDIR, corpo["id"], {})
+        memoria.registrar(CRIAR, corpo["id"], {})
+        return criar_evento(corpo, CFG, ChaveFalsa(None), CLIENTE)
+
+    agenda = Agenda(memoria, CFG, lambda: True, criar_enquanto_a_outra_aba_cria)
+    resposta = agenda.clicar(1, AGORA)
+    assert _acoes(memoria)[-1] == RECUSAR
+    assert resposta.item.estado is Estado.CRIADO
+    assert agenda.itens(AGORA)[0].estado is Estado.CRIADO
+
+
+def _novo(**campos):
+    return compromisso(email_mais_novo=compromisso().recebido_em + timedelta(hours=2), **campos)
+
+
+def test_email_mais_novo_da_mesma_vaga_avisa_com_a_data_e_nao_bloqueia():
+    cliente, memoria = _montar(_novo())
+    texto = html.unescape(cliente.get("/entrevistas").text)
+    assert TEXTOS["email_mais_novo"].format(quando="05/11 11:00") in texto
+    assert _clicar(cliente).status_code == 200
+    assert _acoes(memoria) == [SIMULAR]
+
+
+def test_sem_email_mais_novo_nao_ha_aviso():
+    texto = html.unescape(_montar(compromisso())[0].get("/entrevistas").text)
+    assert TEXTOS["email_mais_novo"].split("{")[0] not in texto
+
+
+def test_evento_ja_criado_com_email_mais_novo_manda_ajustar_a_agenda():
+    cliente, memoria = _montar(_novo(), ligada=True)
+    with respx.mock() as mock:
+        rota_do_token(mock)
+        rota_do_evento(mock, devolve_o_mesmo_id)
+        _clicar(cliente)
+    texto = html.unescape(cliente.get("/entrevistas").text)
+    assert SELO_CRIADO in texto
+    assert TEXTOS["email_mais_novo_criado"].format(quando="05/11 11:00") in texto
+
+
+def test_resultado_do_clique_recebe_o_foco_e_a_pagina_nao_rouba_o_foco():
+    cliente, memoria = _montar(compromisso())
+    assert re.search(r'role="status" tabindex="-1" autofocus', _clicar(cliente).text)
+    assert re.search(r'role="status" tabindex="-1" autofocus', _clicar(cliente, 99).text)
+    cliente, _ = _montar(ligada=True, repositorio=memoria)
+    with respx.mock() as mock:
+        rota_do_token(mock)
+        rota_do_evento(mock, devolve_o_mesmo_id)
+        _clicar(cliente)
+    pagina = cliente.get("/entrevistas").text
+    assert SELO_CRIADO in pagina
+    assert "autofocus" not in pagina
+
+
+def test_cada_botao_e_descrito_pelo_titulo_da_sua_linha():
+    pagina = _montar(compromisso(id=1), compromisso(id=2, vaga_id=11))[0].get("/entrevistas").text
+    descritos = re.findall(r'<button[^>]*aria-describedby="([^"]+)"', pagina)
+    assert descritos == ["entrevista-1-titulo", "entrevista-2-titulo"]
+    for alvo in descritos:
+        assert pagina.count(f'id="{alvo}"') == 1
+
+
+def test_avisos_de_presumido_tem_destaque_e_prefixo():
+    presumida = {"inicio": DADOS["inicio"], "fuso": DADOS["fuso"], "fuso_presumido": True}
+    pagina = _montar(compromisso(entrevista=presumida))[0].get("/entrevistas").text
+    assert len(re.findall(r'<p class="presumido">Presumido: ', pagina)) == 2
+    assert "(horário de Brasília)" in pagina
+
+
+@pytest.mark.parametrize("fila", ["classificar", "suspeito"])
+def test_fila_aparece_com_o_rotulo_que_o_painel_ja_usa(fila):
+    rotulo = carregar("painel")["tipos_evento"][fila]["rotulo"]
+    texto = html.unescape(_montar(compromisso(fila=fila))[0].get("/entrevistas").text)
+    assert f'"{rotulo}"' in texto
+
+
 def test_auditoria_nao_guarda_titulo_nem_empresa():
     cliente, memoria = _montar(compromisso())
     _clicar(cliente)
@@ -199,13 +326,22 @@ def test_sem_auditoria_nada_sai(ligada):
         assert rota.call_count == 0
 
 
-def test_auditoria_que_falha_depois_de_criar_nao_esconde_o_evento():
-    class FalhaNoFim(CompromissosEmMemoria):
-        def registrar(self, acao, *args) -> None:
-            if acao != PEDIR:
-                raise psycopg.OperationalError("banco fora")
-            super().registrar(acao, *args)
+class FalhaNoFim(CompromissosEmMemoria):
+    def registrar(self, acao, *args) -> None:
+        if acao != PEDIR:
+            raise psycopg.OperationalError("banco fora")
+        super().registrar(acao, *args)
 
+
+def test_auditoria_que_falha_depois_do_timeout_ainda_manda_conferir_a_agenda():
+    with respx.mock() as mock:
+        rota_do_token(mock)
+        rota_do_evento(mock, [httpx.ReadTimeout("t")])
+        cliente, _ = _montar(ligada=True, repositorio=FalhaNoFim([compromisso()]))
+        assert SELO_INCERTO in html.unescape(_clicar(cliente).text)
+
+
+def test_auditoria_que_falha_depois_de_criar_nao_esconde_o_evento():
     with respx.mock() as mock:
         rota_do_token(mock)
         rota_do_evento(mock, devolve_o_mesmo_id)

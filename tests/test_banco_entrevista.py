@@ -79,13 +79,28 @@ def test_email_nao_autenticado_fica_sem_data(banco, sufixo, compromissos):  # no
     assert achado is None or achado.entrevista is None
 
 
-def test_painel_registra_e_le_a_ultima_acao_sem_contar_simulacao(banco, compromissos):
+def test_email_mais_novo_da_mesma_vaga_aparece_mesmo_em_fila(banco, sufixo, compromissos):  # noqa: F811
+    evento_id = _gravar(banco, sufixo)
+    assert compromissos.um(evento_id).email_mais_novo is None
+    vaga_id = compromissos.um(evento_id).vaga_id
+    email = Email("Gupy <no-reply@gupy.com.br>", "Aviso", "Precisamos cancelar.", "", APROVADA)
+    novo = RECEBIDO_EM + timedelta(days=1)
+    with conectar("app") as conexao:
+        recebido = EmailRecebido(f"teste-{sufixo}-novo", email, novo)
+        gravado = gravar_evento(conexao, recebido, classificar(email), vaga_id)
+    assert gravado.decisao.fila is not None
+    assert compromissos.um(evento_id).email_mais_novo == novo
+
+
+def test_painel_registra_e_conta_as_acoes_sem_contar_simulacao(banco, compromissos):
     identificador = f"teste-{uuid.uuid4().hex}"
     try:
-        assert compromissos.ultimas_acoes([identificador]) == {}
-        for acao in (PEDIR, CRIAR, SIMULAR):
+        assert compromissos.contar_acoes([identificador]) == {}
+        for acao in (PEDIR, PEDIR, CRIAR, SIMULAR):
             compromissos.registrar(acao, identificador, {"vaga_id": 1})
-        assert compromissos.ultimas_acoes([identificador]) == {identificador: CRIAR}
+        assert compromissos.contar_acoes([identificador]) == {
+            identificador: {PEDIR: 2, CRIAR: 1}
+        }
     finally:
         with banco.cursor() as cursor:
             cursor.execute(

@@ -85,11 +85,37 @@ def test_conflito_de_id_quer_dizer_que_ja_existe():
 
 
 @pytest.mark.parametrize("codigo,motivo", [(400, "recusado"), (401, "sem_acesso"),
-                                           (403, "sem_acesso"), (429, "recusado")])
+                                           (403, "sem_acesso"), (429, "limite_de_uso")])
 @respx.mock
 def test_recusa_do_google_nao_criou(codigo, motivo):
     rota_do_token(respx)
     rota_do_evento(respx, [httpx.Response(codigo)])
+    resultado = _criar()
+    assert (resultado.estado, resultado.motivo) == (Estado.NAO_CRIADO, motivo)
+
+
+def _erro_403(motivo: str) -> httpx.Response:
+    return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": motivo}]}})
+
+
+@pytest.mark.parametrize(
+    "resposta,motivo",
+    [
+        (_erro_403("rateLimitExceeded"), "limite_de_uso"),
+        (_erro_403("userRateLimitExceeded"), "limite_de_uso"),
+        (_erro_403("quotaExceeded"), "limite_de_uso"),
+        (_erro_403("insufficientPermissions"), "sem_acesso"),
+        (_erro_403("accessNotConfigured"), "sem_acesso"),
+        (httpx.Response(403, json={"error": "rateLimitExceeded"}), "sem_acesso"),
+        (httpx.Response(403, json={"error": {"errors": ["x", {"reason": []}]}}), "sem_acesso"),
+        (httpx.Response(403, json=[]), "sem_acesso"),
+        (httpx.Response(403, text="nao e json"), "sem_acesso"),
+    ],
+)
+@respx.mock
+def test_403_por_limite_de_uso_nao_pede_nova_autorizacao(resposta, motivo):
+    rota_do_token(respx)
+    rota_do_evento(respx, [resposta])
     resultado = _criar()
     assert (resultado.estado, resultado.motivo) == (Estado.NAO_CRIADO, motivo)
 
@@ -112,6 +138,7 @@ def test_sem_token_no_keychain_nada_sai(chave):
     "resposta,motivo",
     [
         (httpx.Response(400, json={"error": "invalid_grant"}), "sem_autorizacao"),
+        (httpx.Response(429), "token_indisponivel"),
         (httpx.Response(500), "token_indisponivel"),
         (httpx.ReadTimeout("t"), "token_indisponivel"),
         (httpx.Response(200, json={}), "token_indisponivel"),

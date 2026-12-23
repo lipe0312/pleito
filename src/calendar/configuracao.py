@@ -31,10 +31,14 @@ class ConfiguracaoCalendar:
     duracao_max_min: int
     texto_max_chars: int
     formato_data: str
-    sem_empresa: str
     sem_titulo: str
     titulo: str
+    titulo_sem_empresa: str
     descricao: str
+    descricao_fuso: str
+    descricao_duracao: str
+    nomes_de_fuso: Mapping[str, str]
+    motivos_de_limite: tuple[str, ...]
     janela_dias: int
     limite: int
     ator: str
@@ -75,10 +79,14 @@ def configuracao_calendar(dados: dict | None = None) -> ConfiguracaoCalendar:
         duracao_max_min=int(evento["duracao_max_min"]),
         texto_max_chars=int(evento["texto_max_chars"]),
         formato_data=evento["formato_data"],
-        sem_empresa=evento["sem_empresa"],
         sem_titulo=evento["sem_titulo"],
         titulo=evento["titulo"],
+        titulo_sem_empresa=evento["titulo_sem_empresa"],
         descricao=evento["descricao"],
+        descricao_fuso=evento["descricao_fuso"],
+        descricao_duracao=evento["descricao_duracao"],
+        nomes_de_fuso=dict(bruto["nomes_de_fuso"]),
+        motivos_de_limite=tuple(bruto["motivos_de_limite"]),
         janela_dias=int(bruto["janela_dias"]),
         limite=int(bruto["limite"]),
         ator=bruto["ator"],

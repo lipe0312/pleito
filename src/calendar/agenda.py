@@ -43,7 +43,13 @@ ACAO_DO_ESTADO = {
     Estado.INCERTO: INCERTO,
     Estado.NAO_CRIADO: RECUSAR,
 }
-ESTADO_DA_ACAO = {CRIAR: Estado.CRIADO, PEDIR: Estado.INCERTO, INCERTO: Estado.INCERTO}
+
+
+def estado_das_acoes(contagem: Mapping[str, int]) -> Estado | None:
+    if contagem.get(CRIAR):
+        return Estado.CRIADO
+    sem_resposta = contagem.get(PEDIR, 0) - contagem.get(RECUSAR, 0)
+    return Estado.INCERTO if contagem.get(INCERTO) or sem_resposta > 0 else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,9 +110,9 @@ class Agenda:
             for c, a in avaliados
             if isinstance(a, Proposta)
         }
-        acoes = self._repositorio.ultimas_acoes(sorted(set(ids.values())))
+        acoes = self._repositorio.contar_acoes(sorted(set(ids.values())))
         return [
-            ItemDaAgenda(c, a, ESTADO_DA_ACAO.get(acoes.get(ids.get(c.id, ""), "")))
+            ItemDaAgenda(c, a, estado_das_acoes(acoes.get(ids.get(c.id, ""), {})))
             for c, a in avaliados
         ]
 
@@ -144,7 +150,9 @@ class Agenda:
         depois = registro | ({"motivo": resultado.motivo} if resultado.motivo else {})
         try:
             self._repositorio.registrar(acao, corpo["id"], depois)
+            contagem = self._repositorio.contar_acoes([corpo["id"]]).get(corpo["id"], {})
+            estado = estado_das_acoes(contagem)
         except FALHAS_DE_BANCO:
-            pass
-        final = ItemDaAgenda(item.compromisso, item.avaliacao, ESTADO_DA_ACAO.get(acao))
+            estado = estado_das_acoes({acao: 1}) or item.estado
+        final = ItemDaAgenda(item.compromisso, item.avaliacao, estado)
         return Resposta(final, resultado.motivo or resultado.estado.value)

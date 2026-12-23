@@ -44,9 +44,25 @@ def _acesso(cfg: ConfiguracaoCalendar, chave, cliente: ClienteOAuth, http: httpx
     return tokens["access_token"]
 
 
-def _ler_resposta(resposta: httpx.Response, esperado: str) -> Resultado:
+def _por_limite_de_uso(resposta: httpx.Response, cfg: ConfiguracaoCalendar) -> bool:
+    if resposta.status_code == httpx.codes.TOO_MANY_REQUESTS:
+        return True
+    if resposta.status_code != httpx.codes.FORBIDDEN:
+        return False
+    try:
+        erros = resposta.json()["error"]["errors"]
+        return any(erro["reason"] in cfg.motivos_de_limite for erro in erros)
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _ler_resposta(
+    resposta: httpx.Response, esperado: str, cfg: ConfiguracaoCalendar
+) -> Resultado:
     if resposta.status_code == httpx.codes.CONFLICT:
         return Resultado(Estado.JA_EXISTIA)
+    if _por_limite_de_uso(resposta, cfg):
+        return _nao_criado("limite_de_uso")
     if resposta.status_code in SEM_ACESSO:
         return _nao_criado("sem_acesso")
     if resposta.is_client_error:
@@ -74,7 +90,8 @@ def criar_evento(
         except (TokenAusente, ErroKeychain, ValorRecusado):
             return _nao_criado("sem_autorizacao")
         except httpx.HTTPStatusError as erro:
-            recusado = erro.response.is_client_error
+            codigo = erro.response.status_code
+            recusado = erro.response.is_client_error and codigo != httpx.codes.TOO_MANY_REQUESTS
             return _nao_criado("sem_autorizacao" if recusado else "token_indisponivel")
         except ClienteInvalido:
             return _nao_criado("sem_autorizacao")
@@ -93,4 +110,4 @@ def criar_evento(
             return _nao_criado("trava")
         except httpx.HTTPError:
             return Resultado(Estado.INCERTO)
-    return _ler_resposta(resposta, str(corpo["id"]))
+    return _ler_resposta(resposta, str(corpo["id"]), cfg)

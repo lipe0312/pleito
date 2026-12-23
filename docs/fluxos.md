@@ -89,9 +89,22 @@ fuso e a marca de fuso presumido, nunca com trecho do email.
 - Limites: email só em HTML chega como resumo curto do Gmail e pode ficar sem data; email gravado antes do
   F8.1 não ganha data; se a entrevista for remarcada, o evento antigo continua na agenda.
 
+**Entrevista desmarcada ou remarcada:** se chegou outro email da mesma vaga depois do email do cartão, em
+qualquer tipo ou fila, o cartão avisa com a data dele. Avisa, não bloqueia. O aviso depende de o email
+novo ter sido gravado com `vaga_id`, então escapa:
+
+- email que a rodada ainda não leu, ou que saiu da caixa de entrada antes dela
+- email da empresa sem nenhum padrão de etapa no texto (por exemplo, só "precisamos cancelar nossa
+  conversa"): a rodada o ignora e nada é gravado
+- email suspeito ou não autenticado: é gravado sem vaga
+- email sem vínculo único: domínio pessoal ou desconhecido, plataforma sem o nome da empresa no texto, ou
+  mais de uma vaga em andamento na mesma empresa
+- email que chega quando a vaga já está fora de `vinculo.estados_candidatos` (`config/eventos_email.yaml`)
+
 **Criar na agenda** (`/entrevistas`): a tela mostra o que sairia, o clique registra em `auditoria` e só
 então chama o Google. O id do evento vem da vaga e do horário, então repetir não cria outro igual. Sem
-resposta do Google, a tela diz que o evento pode ter sido criado.
+resposta do Google, a tela diz que o evento pode ter sido criado. Uma recusa só encerra o próprio pedido:
+não apaga um evento já criado nem um pedido anterior sem resposta.
 
 Ligar de verdade (👤 M12):
 

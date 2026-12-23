@@ -34,6 +34,7 @@ class CompromissoDoEmail:
     fila: str | None
     recebido_em: datetime
     entrevista: object
+    email_mais_novo: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,15 +115,32 @@ def id_do_evento(vaga_id: int, inicio: datetime, cfg: ConfiguracaoCalendar) -> s
 def titulo_do_evento(compromisso: CompromissoDoEmail, cfg: ConfiguracaoCalendar) -> str:
     vaga = limpar_texto(compromisso.vaga or "", cfg.texto_max_chars)
     empresa = limpar_texto(compromisso.empresa or "", cfg.texto_max_chars)
-    return cfg.titulo.format(vaga=vaga or cfg.sem_titulo, empresa=empresa or cfg.sem_empresa)
+    modelo = cfg.titulo if empresa else cfg.titulo_sem_empresa
+    return modelo.format(vaga=vaga or cfg.sem_titulo, empresa=empresa)
 
 
-def descricao_do_evento(compromisso: CompromissoDoEmail, cfg: ConfiguracaoCalendar) -> str:
+def nome_do_fuso(fuso: str, cfg: ConfiguracaoCalendar) -> str:
+    return cfg.nomes_de_fuso.get(fuso, fuso)
+
+
+def _presumidos(proposta: Proposta, cfg: ConfiguracaoCalendar) -> list[str]:
+    frases = []
+    if proposta.fuso_presumido:
+        frases.append(cfg.descricao_fuso.format(fuso=nome_do_fuso(proposta.fuso, cfg)))
+    if proposta.duracao_presumida:
+        frases.append(cfg.descricao_duracao.format(minutos=cfg.duracao_padrao_min))
+    return frases
+
+
+def descricao_do_evento(
+    compromisso: CompromissoDoEmail, proposta: Proposta, cfg: ConfiguracaoCalendar
+) -> str:
     recebido = compromisso.recebido_em.astimezone(ZoneInfo(carregar("painel")["fuso"]))
-    return cfg.descricao.format(
+    base = cfg.descricao.format(
         dominio=limpar_texto(compromisso.dominio or "", cfg.texto_max_chars),
         recebido=recebido.strftime(cfg.formato_data),
     )
+    return " ".join([base, *_presumidos(proposta, cfg)])
 
 
 def _horario(momento: datetime, fuso: str) -> dict[str, str]:
@@ -136,7 +154,7 @@ def corpo_do_evento(
     return {
         "id": id_do_evento(compromisso.vaga_id, proposta.inicio, cfg),
         "summary": titulo_do_evento(compromisso, cfg),
-        "description": descricao_do_evento(compromisso, cfg),
+        "description": descricao_do_evento(compromisso, proposta, cfg),
         "start": _horario(proposta.inicio, proposta.fuso),
         "end": _horario(proposta.fim, proposta.fuso),
         "visibility": "private",

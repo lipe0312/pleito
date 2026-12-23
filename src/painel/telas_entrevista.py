@@ -6,16 +6,18 @@ from datetime import datetime
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-from src.calendar.agenda import FALHAS_DE_BANCO, SEM_BANCO, Agenda, ItemDaAgenda
+from src.calendar.agenda import FALHAS_DE_BANCO, JA_CRIADO, SEM_BANCO, Agenda, ItemDaAgenda
 from src.calendar.cliente import Estado
 from src.calendar.eventos import (
     CompromissoDoEmail,
     Impedimento,
     Proposta,
     descricao_do_evento,
+    nome_do_fuso,
     titulo_do_evento,
 )
 from src.config import carregar
+from src.email.modelo import Etapa
 from src.painel.renderizar import HtmlSeguro, juntar, modelo, renderizar
 from src.painel.telas import (
     CLASSE_NEUTRA,
@@ -32,6 +34,7 @@ from src.painel.telas_curriculos import secao
 ROTA = "/entrevistas"
 CHAVE = "entrevistas"
 INEXISTENTE = "inexistente"
+ENCERRAM_O_ESTADO = frozenset({Estado.CRIADO, Estado.JA_EXISTIA, Estado.INCERTO, JA_CRIADO})
 VAZIO = HtmlSeguro("")
 
 
@@ -47,11 +50,11 @@ def _rotulada(rotulo: str, valor: str) -> HtmlSeguro:
     return renderizar(modelo("linha_origem.html"), rotulo=rotulo, valor=valor)
 
 
-def _nome_do_fuso(fuso: str) -> str:
-    return _textos()["nomes_de_fuso"].get(fuso, fuso)
+def _alerta(texto: str) -> HtmlSeguro:
+    return renderizar(modelo("aviso_entrevista.html"), texto=texto)
 
 
-def _quando(proposta: Proposta) -> str:
+def _quando(proposta: Proposta, agenda: Agenda) -> str:
     textos = _textos()
     inicio, fim = proposta.inicio, proposta.fim
     return textos["quando"].format(
@@ -59,25 +62,34 @@ def _quando(proposta: Proposta) -> str:
         data=inicio.strftime(carregar("painel")["formato_dia"]),
         inicio=inicio.strftime(textos["formato_hora"]),
         fim=fim.strftime(textos["formato_hora"]),
-        fuso=_nome_do_fuso(proposta.fuso),
+        fuso=nome_do_fuso(proposta.fuso, agenda.cfg),
     )
 
 
 def _detalhes(item: ItemDaAgenda, proposta: Proposta, agenda: Agenda) -> HtmlSeguro:
     textos = _textos()
-    linhas = [_linha(_quando(proposta))]
+    linhas = [_linha(_quando(proposta, agenda))]
     local = momento_local(proposta.inicio)
     if local.utcoffset() != proposta.inicio.utcoffset():
         quando = local.strftime(textos["formato_local"])
         linhas.append(_linha(textos["horario_local"].format(quando=quando)))
     if proposta.fuso_presumido:
-        linhas.append(_linha(textos["fuso_presumido"].format(fuso=_nome_do_fuso(proposta.fuso))))
+        fuso = nome_do_fuso(proposta.fuso, agenda.cfg)
+        linhas.append(_alerta(textos["fuso_presumido"].format(fuso=fuso)))
     if proposta.duracao_presumida:
         minutos = agenda.cfg.duracao_padrao_min
-        linhas.append(_linha(textos["duracao_presumida"].format(minutos=minutos)))
+        linhas.append(_alerta(textos["duracao_presumida"].format(minutos=minutos)))
+    novo = item.compromisso.email_mais_novo
+    if novo is not None:
+        chave = "email_mais_novo_criado" if item.estado is Estado.CRIADO else "email_mais_novo"
+        quando = momento_local(novo).strftime(textos["formato_local"])
+        linhas.append(_alerta(textos[chave].format(quando=quando)))
     linhas += [
         _rotulada(textos["rotulo_titulo"], titulo_do_evento(item.compromisso, agenda.cfg)),
-        _rotulada(textos["rotulo_descricao"], descricao_do_evento(item.compromisso, agenda.cfg)),
+        _rotulada(
+            textos["rotulo_descricao"],
+            descricao_do_evento(item.compromisso, proposta, agenda.cfg),
+        ),
     ]
     return juntar(linhas)
 
@@ -89,6 +101,7 @@ def _acao(item: ItemDaAgenda, ligada: bool) -> HtmlSeguro:
     botao = "botao_repetir" if item.estado is Estado.INCERTO else "botao_criar"
     return renderizar(
         modelo("acao_entrevista.html"),
+        id=item.compromisso.id,
         efeito=textos["efeito_criar" if ligada else "efeito_simulacao"],
         rota=f"{ROTA}/{item.compromisso.id}/calendar",
         botao=textos[botao if ligada else "botao_simular"],
@@ -117,16 +130,35 @@ def _meta(compromisso: CompromissoDoEmail) -> str:
     return juntar_meta(compromisso.empresa, recebido)
 
 
-def item_entrevista(item: ItemDaAgenda, agenda: Agenda, resultado: str = "") -> HtmlSeguro:
+def _impedimento(item: ItemDaAgenda) -> str:
+    tipos = carregar("painel")["tipos_evento"]
+    fila = item.compromisso.fila or Etapa.CLASSIFICAR.value
+    rotulo = tipos[fila]["rotulo"] if fila in tipos else fila
+    return _textos()["impedimentos"][item.avaliacao.value].format(fila=rotulo)
+
+
+def _resultado(estado: Estado | None, chave: str) -> HtmlSeguro:
+    textos = _textos()
+    partes = []
+    if chave in textos["resultados"]:
+        partes.append(_do_clique(textos["resultados"][chave]))
+    if estado is not None and (not partes or chave not in ENCERRAM_O_ESTADO):
+        partes.append(
+            renderizar(
+                modelo("resultado_entrevista.html"), texto=textos["estados"][estado.value]
+            )
+        )
+    return juntar(partes)
+
+
+def item_entrevista(item: ItemDaAgenda, agenda: Agenda, chave: str = "") -> HtmlSeguro:
     textos = _textos()
     ligada = agenda.ligada()
     selo = _selo(item, ligada)
     if isinstance(item.avaliacao, Impedimento):
-        detalhes = _linha(textos["impedimentos"][item.avaliacao.value])
+        detalhes = _linha(_impedimento(item))
     else:
         detalhes = _detalhes(item, item.avaliacao, agenda)
-    if not resultado and item.estado is not None:
-        resultado = textos["estados"][item.estado.value]
     return renderizar(
         modelo("item_entrevista.html"),
         classe=selo[0] if selo else CLASSE_NEUTRA,
@@ -134,14 +166,14 @@ def item_entrevista(item: ItemDaAgenda, agenda: Agenda, resultado: str = "") -> 
         titulo=item.compromisso.vaga or textos["sem_vaga"],
         meta=_meta(item.compromisso),
         detalhes=detalhes,
-        resultado=_aviso(resultado) if resultado else VAZIO,
+        resultado=_resultado(item.estado, chave),
         acao=_acao(item, ligada),
         selos=montar_selo(*selo) if selo else VAZIO,
     )
 
 
-def _aviso(texto: str) -> HtmlSeguro:
-    return renderizar(modelo("resultado_entrevista.html"), texto=texto)
+def _do_clique(texto: str) -> HtmlSeguro:
+    return renderizar(modelo("resultado_do_clique.html"), texto=texto)
 
 
 def pagina_entrevistas(agenda: Agenda, contexto: Contexto) -> HtmlSeguro:
@@ -175,7 +207,7 @@ def _so_aviso(identificador: int, chave: str) -> HtmlSeguro:
         titulo=textos["titulo"],
         meta="",
         detalhes=VAZIO,
-        resultado=_aviso(textos["resultados"][chave]),
+        resultado=_do_clique(textos["resultados"][chave]),
         acao=VAZIO,
         selos=VAZIO,
     )
@@ -191,8 +223,7 @@ def responder_ao_clique(agenda: Agenda, identificador: int, agora: datetime) -> 
     if resposta is None:
         corpo = _so_aviso(identificador, INEXISTENTE)
         return HTMLResponse(corpo, status_code=status[INEXISTENTE])
-    texto = textos["resultados"].get(resposta.chave, "")
-    corpo = item_entrevista(resposta.item, agenda, texto)
+    corpo = item_entrevista(resposta.item, agenda, resposta.chave)
     return HTMLResponse(corpo, status_code=status.get(resposta.chave, 200))
 
 

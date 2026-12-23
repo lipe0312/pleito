@@ -104,7 +104,27 @@ def test_texto_externo_sai_sem_html_sem_link_sem_controle_e_cortado():
 
 def test_titulo_que_vira_vazio_depois_da_limpeza_usa_o_texto_da_config():
     corpo = _corpo(vaga="<b></b>", empresa="<img src=x>")
-    assert corpo["summary"] == CFG.titulo.format(vaga=CFG.sem_titulo, empresa=CFG.sem_empresa)
+    assert corpo["summary"] == "Entrevista: vaga sem título"
+
+
+@pytest.mark.parametrize("empresa", [None, "", "<img src=x>"])
+def test_titulo_sem_empresa_conhecida_nao_tem_parenteses(empresa):
+    corpo = _corpo(empresa=empresa)
+    assert corpo["summary"] == "Entrevista: Estagio em Engenharia de Software"
+
+
+def test_descricao_diz_o_que_foi_presumido():
+    descricao = _corpo(
+        entrevista={"inicio": DADOS["inicio"], "fuso": DADOS["fuso"], "fuso_presumido": True}
+    )["description"]
+    assert "Fuso presumido: horário de Brasília." in descricao
+    assert f"Duração presumida: {CFG.duracao_padrao_min} minutos." in descricao
+
+
+def test_descricao_diz_so_o_que_foi_presumido():
+    so_fuso = _corpo(entrevista=DADOS | {"fuso_presumido": True})["description"]
+    assert "Fuso presumido" in so_fuso and "Duração presumida" not in so_fuso
+    assert "presumid" not in _corpo()["description"].lower()
 
 
 def test_limpar_texto_corta_e_mantem_acento():

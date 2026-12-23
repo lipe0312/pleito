@@ -244,6 +244,7 @@ entrevistas:
     entrevista: {dias_a_frente: 8, hora: "10:30", fuso: America/Sao_Paulo, fuso_presumido: true}
   - id: 303
     vaga_id: 12
+    email_mais_novo: true
     vaga: "Dados Junior"
     empresa: "Casa de Dados"
     dominio: "casa-de-dados.example"

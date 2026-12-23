@@ -460,6 +460,16 @@ a {
   font-weight: 600;
 }
 
+.resultado:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.presumido {
+  color: var(--atencao);
+  font-weight: 600;
+}
+
 .botao:disabled {
   opacity: 0.6;
   cursor: progress;
@@ -470,8 +480,17 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  nav a {
+  .topo {
     padding: 0 0.5rem;
+  }
+
+  nav {
+    gap: 0;
+  }
+
+  nav a {
+    padding: 0 0.3125rem;
+    font-size: 0.875rem;
   }
 
   .item {
