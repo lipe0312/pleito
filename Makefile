@@ -53,7 +53,7 @@ testes:
 	$(PY) -m pytest -m "not rede and not navegador and not latex"
 
 testes-banco:
-	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_servico_versao.py
+	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_servico_versao.py tests/test_banco_mcp.py
 
 testes-todos:
 	$(PY) -m pytest
@@ -63,6 +63,13 @@ painel:
 
 painel-ficticio:
 	$(PY) -m src.painel --ficticio tests/fixtures/painel_ficticio.yaml
+
+.PHONY: mcp mcp-ficticio
+mcp:
+	@$(PY) -m src.mcp_pleito $(ARGS)
+
+mcp-ficticio:
+	@$(PY) -m src.mcp_pleito --ficticio tests/fixtures/agente_ficticio.yaml
 
 lint:
 	.venv/bin/ruff check .
