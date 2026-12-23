@@ -16,7 +16,6 @@ from src.triagem.repositorio import ACAO_PONTUACAO, ENTIDADE
 
 COMPONENTE = "painel"
 ESTADO_TRIADA = "triada"
-ESTADO_PONTUADA = "pontuada"
 
 SQL_EVENTOS_DO_DIA = """
 SELECT ev.id, v.titulo, e.nome, ev.tipo, ev.remetente, ev.autenticado, ev.fila, ev.recebido_em
@@ -64,7 +63,7 @@ LEFT JOIN LATERAL (
     WHERE au.entidade = %s AND au.acao = %s AND au.entidade_id = v.id::text
     ORDER BY au.id DESC
     LIMIT 1
-) a ON v.estado::text = %s
+) a ON true
 WHERE v.coletada_em >= %s AND v.coletada_em < %s
   AND v.estado::text = ANY(%s) AND v.motivo_descarte IS NULL AND v.nota >= %s
 ORDER BY v.nota DESC, v.id DESC
@@ -136,7 +135,7 @@ def _vaga_do_banco(linha: tuple) -> VagaDoDia:
         fonte=fonte,
         url=url,
         nota=int(nota),
-        pontuada=estado == ESTADO_PONTUADA,
+        pontuada=estado != ESTADO_TRIADA,
         senioridade=senioridade,
         modelo=modelo,
         local=local,
@@ -211,10 +210,9 @@ class RepositorioBanco:
         parametros = (
             ENTIDADE,
             ACAO_PONTUACAO,
-            ESTADO_PONTUADA,
             inicio,
             fim,
-            [ESTADO_TRIADA, ESTADO_PONTUADA],
+            carregar("painel")["estados_vaga_do_dia"],
             corte_de_vaga_boa(),
             limite,
         )

@@ -45,6 +45,20 @@ limite_eventos_dia: 100
 limite_pendencias: 50
 limite_candidaturas: 300
 limite_vagas_dia: 10
+estados_vaga_do_dia:
+  - triada
+  - pontuada
+  - variante_gerada
+  - aguardando_aprovacao
+  - aprovada
+  - aplicada_aguardando_confirmacao
+  - aplicada_confirmada
+  - aplicada_nao_confirmada
+  - pendente
+  - teste
+  - entrevista
+  - oferta
+texto_max_chars: 120
 link_de_vaga:
   esquemas: [https, http]
 rota_inicial: /hoje
@@ -158,6 +172,7 @@ textos:
     sem_pendencias: Nenhuma pendência aberta.
     vagas: Vagas boas de hoje
     sem_vagas: "Nenhuma vaga coletada hoje chegou ao corte de {corte}."
+    ver_descartes: Veja abaixo por que as outras foram descartadas.
     mais_vagas: "Mostrando as {mostradas} de maior nota, de {total}."
     nota_pre: pré-nota
     nota_final: nota
@@ -166,8 +181,8 @@ textos:
     empresa_alvo: Empresa alvo
     fonte: "Fonte: {fonte}"
     ver_vaga: "Abrir vaga em {dominio}"
-    link_recusado: "Link recusado: não é um endereço web válido."
-    descartes: Descartadas hoje
+    link_recusado: "Link recusado: não é um endereço web válido. Procure a vaga pelo nome na fonte indicada."
+    descartes: Descartadas entre as vagas coletadas hoje
     sem_descartes: Nenhuma vaga descartada hoje.
   candidaturas:
     titulo: Candidaturas

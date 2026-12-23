@@ -36,6 +36,7 @@ from src.painel.repositorio import (
     intervalo_do_dia,
 )
 
+PADRAO_DE_URL = re.compile(r"://|www\.", re.IGNORECASE)
 PADRAO_DESTINO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 QUEBRAS = ("\r", "\n")
 CABECALHOS_DE_DESTINATARIO = ("Cc", "Bcc", "Resent-To", "Resent-Cc", "Resent-Bcc")
@@ -70,6 +71,7 @@ class ConfiguracaoResumo:
     texto_max_chars: int
     textos: Mapping[str, str]
     tipos_de_email: Mapping[str, str]
+    assuntos: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +111,10 @@ def configuracao_resumo(dados: dict | None = None) -> ConfiguracaoResumo:
         texto_max_chars=int(bruto["texto_max_chars"]),
         textos=dict(corpo),
         tipos_de_email=dict(bruto["tipos_de_email"]),
+        assuntos={
+            chave: _exigir_cabecalho(valor, erros["assunto"])
+            for chave, valor in bruto["assunto_do_dia"].items()
+        },
     )
 
 
@@ -129,12 +135,18 @@ def corpo_do_dia(prontas: int, cfg: ConfiguracaoResumo) -> str:
     return cfg.corpo_varias.format(total=prontas)
 
 
+def _sem_link(palavra: str) -> str:
+    if not PADRAO_DE_URL.search(palavra):
+        return palavra
+    return palavra.replace("://", "[:]//").replace(".", "[.]")
+
+
 def _linha_unica(texto: str, maximo: int) -> str:
     visivel = "".join(
         " " if unicodedata.category(caractere).startswith("C") else caractere
         for caractere in texto
     )
-    return " ".join(visivel.split())[:maximo]
+    return " ".join(_sem_link(palavra) for palavra in visivel.split())[:maximo]
 
 
 def _item_de_vaga(posicao: int, vaga: VagaDoDia, cfg: ConfiguracaoResumo) -> str:
@@ -168,8 +180,10 @@ def _bloco_de_vagas(do_dia: VagasDoDia | None, cfg: ConfiguracaoResumo) -> list[
     blocos.extend(_item_de_vaga(posicao, vaga, cfg) for posicao, vaga in enumerate(mostradas, 1))
     if any(not vaga.pontuada for vaga in mostradas):
         blocos.append(cfg.textos["aviso_pre_nota"])
-    if do_dia.total > len(mostradas):
-        blocos.append(cfg.textos["mais"].format(total=do_dia.total - len(mostradas)))
+    de_fora = do_dia.total - len(mostradas)
+    if de_fora > 0:
+        chave = "mais_uma" if de_fora == 1 else "mais"
+        blocos.append(cfg.textos[chave].format(total=de_fora))
     return blocos
 
 
@@ -217,6 +231,15 @@ def ler_dia(
     return DiaDoResumo(vagas, emails)
 
 
+def assunto_do_dia(dia: DiaDoResumo, cfg: ConfiguracaoResumo) -> str:
+    if dia.vagas is None:
+        chave, total = "falha", None
+    else:
+        total = dia.vagas.total
+        chave = {0: "nenhuma", 1: "uma"}.get(total, "varias")
+    return cfg.assuntos[chave].format(assunto=cfg.assunto, total=total)
+
+
 def exigir_so_o_destino(mensagem: EmailMessage, destino: str, cfg: ConfiguracaoResumo) -> None:
     variavel = cfg.variavel_destino
     if any(mensagem.get_all(nome) for nome in CABECALHOS_DE_DESTINATARIO):
@@ -235,7 +258,7 @@ def montar(
     destino = destino_do_ambiente(variaveis, cfg)
     mensagem = EmailMessage(policy=policy.SMTP)
     mensagem["To"] = destino
-    mensagem["Subject"] = cfg.assunto
+    mensagem["Subject"] = assunto_do_dia(dia, cfg)
     mensagem.set_content(texto_do_resumo(dia, cfg))
     exigir_so_o_destino(mensagem, destino, cfg)
     return mensagem
@@ -317,7 +340,7 @@ def executar(
     codigo_de_saida = 4 if dia.vagas is None else 0
     if not opcoes.enviar:
         print(cfg.comando["simulacao"].format(variavel=cfg.variavel_destino, rotulo=cfg.rotulo))
-        print(cfg.comando["assunto"].format(assunto=cfg.assunto))
+        print(cfg.comando["assunto"].format(assunto=mensagem["Subject"]))
         print(mensagem.get_content().strip())
         return codigo_de_saida
     try:

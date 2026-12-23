@@ -1,6 +1,11 @@
 variavel_destino: PLEITO_EMAIL_DESTINO
 rotulo: prontas
 assunto: "pleito: resumo do dia"
+assunto_do_dia:
+  nenhuma: "{assunto}, nenhuma vaga boa"
+  uma: "{assunto}, 1 vaga boa"
+  varias: "{assunto}, {total} vagas boas"
+  falha: "{assunto}, vagas não lidas"
 vagas_no_resumo: 3
 janela_emails_horas: 24
 texto_max_chars: 120
@@ -14,13 +19,14 @@ corpo:
   pre_nota: "pré-nota {nota}, sem IA"
   alertas: "   Atenção: {alertas}"
   link_recusado: "link recusado: não é um endereço web válido"
-  aviso_pre_nota: "A pré-nota não checa golpe nem visto. Confira antes de clicar."
-  mais: "Há mais {total} na tela Hoje do painel (make painel)."
-  falha_vagas: "Não consegui ler as vagas no banco. Rode make banco-status e abra o painel."
+  aviso_pre_nota: "Pré-nota sem IA: golpe e visto não foram checados. Confira os dois na vaga antes de se candidatar."
+  mais_uma: "Mais 1 vaga boa ficou de fora deste resumo. Veja na tela Hoje do painel (make painel)."
+  mais: "Mais {total} vagas boas ficaram de fora deste resumo. Veja todas na tela Hoje do painel (make painel)."
+  falha_vagas: "Não consegui ler as vagas no banco, então este resumo não diz quantas vagas boas há hoje. Rode make banco-status e abra o painel."
   emails: "Emails de plataforma nas últimas {horas} h:"
   emails_tipo: "- {tipo}: {total}"
   sem_emails: "Nenhum email de plataforma lido nas últimas {horas} h."
-  falha_emails: "Não consegui ler o registro dos emails de plataforma."
+  falha_emails: "A seção de emails de plataforma ficou sem contagem porque não consegui ler o registro. Isso não quer dizer zero emails."
 tipos_de_email:
   alerta_vaga: alertas com vaga
   alerta_vazio: alertas sem vaga

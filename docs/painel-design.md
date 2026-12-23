@@ -5,7 +5,8 @@ Fonte de verdade visual do painel local (`src/painel/`), do HTML do email de res
 ## Princípios
 
 1. Ferramenta de trabalho de uma pessoa: a tela serve para decidir sobre vagas, não para impressionar.
-2. Dado real na tela, em ordem de leitura: empresa, título, fonte, nota, motivo da nota, etapa.
+2. Dado real na tela, em ordem de leitura: título, empresa, fonte, motivo da nota e alertas, com a
+   nota à direita; a etapa agrupa as candidaturas.
 3. Texto externo (vaga, email, saída de LLM) é sempre texto, nunca HTML.
 4. Nada sai da máquina: sem CDN, sem fonte remota, sem imagem remota. HTMX local, CSS local.
 5. Ação irreversível nunca é a padrão e sempre diz o efeito antes de confirmar.
@@ -33,7 +34,7 @@ Espaço em múltiplos de 4 px. Raio 8 px em cartão, 6 px em botão. Sem sombra 
 
 | Componente | Regra |
 | --- | --- |
-| Linha de vaga | uma linha por vaga; nota à direita em número tabular; motivo em texto de apoio embaixo |
+| Linha de vaga | uma linha por vaga; nota à direita em número tabular (pré-nota mais leve); motivo embaixo em texto principal |
 | Selo de etapa | texto + cor semântica, nunca só cor |
 | Diff de currículo | lado a lado em 1280, empilhado em 390; entrou e saiu marcados também por símbolo (+ e −) |
 | Ação primária | botão `--marca` cheio, uma por tela ou por linha |
@@ -116,24 +117,32 @@ mostra o quadro vazio.
 ## Vagas do dia e resumo (implementado no F4.9)
 
 - **Ordem da tela Hoje:** Vagas boas de hoje, Descartadas hoje, Emails de hoje, Pendências abertas.
-- **Vaga boa:** coletada hoje (fuso de `config/painel.yaml`), em `triada` ou `pontuada`, sem motivo
+- **Vaga boa:** coletada hoje (fuso de `config/painel.yaml`), num estado de `estados_vaga_do_dia`
+  (de `triada` até `oferta`: currículo gerado, aguardando aprovação, aprovada e aplicada continuam
+  contando; recusada por você ou pela empresa, encerrada e `descoberta` ficam de fora), sem motivo
   de descarte e com nota a partir de `llm.pre_nota_minima_para_forte` (`config/limites.yaml`). A
   lista mostra `limite_vagas_dia` linhas; a contagem da seção é o total.
 - **Linha de vaga:** título, empresa e fatos da vaga (nível, modelo, local, empresa alvo), fonte e
   link original, motivo, alertas; nota à direita em número tabular com `pré-nota` ou `nota` embaixo.
-  Em 390 a nota continua à direita.
-- **Motivo:** vaga `pontuada` mostra a justificativa e os alertas gravados em `auditoria`
+  Em 390 a nota continua à direita. A pré-nota tem peso normal e cor de apoio; a nota final, peso
+  forte. O motivo usa a cor de texto principal. Título, local e fonte são cortados em
+  `texto_max_chars` (`config/painel.yaml`) com reticências, e selo longo quebra linha.
+- **Motivo:** vaga que já passou de `triada` tem nota final e mostra a justificativa e os alertas gravados em `auditoria`
   (`acao = pontuacao_final`); sem registro, a tela diz que não há motivo gravado. Vaga só `triada`
   diz que é pré-nota sem IA e que golpe e visto não foram checados, porque a pré-nota não grava
   motivo. A ausência de selo nela não quer dizer vaga segura.
 - **Link original:** só vira âncora com esquema de `link_de_vaga.esquemas`, com domínio, sem usuário,
   espaço, barra invertida ou caractere de controle (`src/painel/links.py`). O texto do link mostra o
   domínio de destino. Fora disso a tela diz que o link foi recusado e não repete o valor.
-- **Descartadas hoje:** uma linha por motivo com a quantidade, nunca a lista de vagas. Conta as vagas
+- **Descartadas entre as vagas coletadas hoje:** uma linha por motivo com a quantidade, nunca a lista de vagas. Conta as vagas
   coletadas hoje e descartadas; o banco não guarda a hora do descarte.
+- **Sem vaga boa:** a tela diz o corte e, se houve descarte, manda ver os motivos abaixo.
+- **Assunto do resumo:** o começo fixo de `config/resumo.yaml` (o filtro continua valendo) mais a
+  contagem, ou "vagas não lidas" quando o banco não responde (`assunto_do_dia`).
 - **Resumo por email:** texto puro (ADR 0024) com a contagem, as `vagas_no_resumo` primeiras (nota,
   fonte, link, alertas), quantas ficaram de fora e os emails de plataforma por tipo nas últimas
   `janela_emails_horas`. Título, empresa e fonte entram numa linha só, sem caractere de controle e
-  cortados em `texto_max_chars`. Se o banco não responde, o resumo diz que não conseguiu ler (nunca
+  cortados em `texto_max_chars`; palavra com `://` ou `www.` nesses campos sai quebrada (`[:]//`,
+  `[.]`) para o Gmail não criar link fora da validação. Se o banco não responde, o resumo diz que não conseguiu ler (nunca
   "nenhuma vaga") e o comando sai com código 4. `make resumo` segue em dry-run, agora lendo o banco
   com o papel da aplicação; a contagem manual `--prontas` saiu.

@@ -120,7 +120,7 @@ def test_contagem_negativa_e_recusada(resumo):
 def test_mensagem_vai_so_para_o_destino_do_ambiente(resumo):
     mensagem = montar(_ambiente(resumo), resumo, _dia(2))
     assert mensagem.get_all("To") == [DESTINO]
-    assert mensagem["Subject"] == resumo.assunto
+    assert mensagem["Subject"] == f"{resumo.assunto}, 2 vagas boas"
     for cabecalho in ("Cc", "Bcc"):
         assert mensagem.get(cabecalho) is None
 

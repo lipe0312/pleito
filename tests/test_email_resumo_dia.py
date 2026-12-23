@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from datetime import timedelta
 
@@ -14,6 +15,7 @@ from src.email.modelo import Email
 from src.email.organizador import relevante
 from src.email.regras import regras
 from src.email.resumo import (
+    CabecalhoRecusado,
     DiaDoResumo,
     configuracao_resumo,
     executar,
@@ -193,5 +195,120 @@ def test_texto_fixo_do_resumo_nao_vira_evento_de_candidatura(cfg, registro):
         dia_com(cfg, registro, []),
         ler_dia(cfg, AGORA, SemBanco(psycopg.OperationalError()), registro),
     ):
-        email = Email(remetente=DESTINO, assunto=cfg.assunto, corpo=corpo(cfg, dia))
+        email = Email(remetente=DESTINO, assunto=assunto(cfg, dia), corpo=corpo(cfg, dia))
         assert not relevante(email, classificar(email, regras()), regras())
+
+
+def assunto(cfg, dia) -> str:
+    return str(montar({cfg.variavel_destino: DESTINO}, cfg, dia)["Subject"])
+
+
+@pytest.mark.parametrize(
+    ("total", "final"),
+    [
+        (0, "nenhuma vaga boa"),
+        (1, "1 vaga boa"),
+        (5, "5 vagas boas"),
+    ],
+)
+def test_assunto_leva_a_contagem_e_mantem_o_comeco_fixo(cfg, registro, total, final):
+    vagas = [vaga_bruta(i) for i in range(1, total + 1)]
+    assert assunto(cfg, dia_com(cfg, registro, vagas)) == f"{cfg.assunto}, {final}"
+
+
+def test_falha_de_leitura_tem_assunto_proprio(cfg, registro):
+    dia = ler_dia(cfg, AGORA, SemBanco(psycopg.OperationalError()), registro)
+    texto = assunto(cfg, dia)
+    assert texto == f"{cfg.assunto}, vagas não lidas"
+    assert "nenhuma" not in texto
+
+
+@pytest.mark.parametrize("chave", ["nenhuma", "uma", "varias", "falha"])
+@pytest.mark.parametrize("quebra", ["\r\n", "\n", "\r"])
+def test_assunto_do_dia_com_quebra_de_linha_e_recusado(chave, quebra):
+    dados = copy.deepcopy(carregar("resumo"))
+    dados["assunto_do_dia"][chave] += f"{quebra}Bcc: outro@exemplo.invalid"
+    with pytest.raises(CabecalhoRecusado):
+        configuracao_resumo(dados)
+
+
+def test_dry_run_mostra_o_assunto_com_a_contagem(cfg, registro, capsys):
+    def sem_cliente(_variaveis, _http):
+        raise AssertionError("dry-run nao pode criar cliente")
+
+    def ler(configuracao):
+        return dia_com(configuracao, registro, [vaga_bruta(1)])
+
+    assert executar([], {cfg.variavel_destino: DESTINO}, sem_cliente, ler) == 0
+    assert f"{cfg.assunto}, 1 vaga boa" in capsys.readouterr().out
+
+
+def test_falha_de_leitura_diz_que_nao_sabe_quantas_ha(cfg, registro):
+    dia = ler_dia(cfg, AGORA, SemBanco(psycopg.OperationalError()), registro)
+    assert (
+        "Não consegui ler as vagas no banco, então este resumo não diz quantas vagas boas há "
+        "hoje. Rode make banco-status e abra o painel."
+    ) in corpo(cfg, dia).replace("\n", " ")
+
+
+@pytest.mark.parametrize(
+    ("total", "frase"),
+    [
+        (
+            4,
+            "Mais 1 vaga boa ficou de fora deste resumo. "
+            "Veja na tela Hoje do painel (make painel).",
+        ),
+        (
+            5,
+            "Mais 2 vagas boas ficaram de fora deste resumo. "
+            "Veja todas na tela Hoje do painel (make painel).",
+        ),
+    ],
+)
+def test_vagas_de_fora_do_resumo_no_singular_e_no_plural(cfg, registro, total, frase):
+    vagas = [vaga_bruta(i) for i in range(1, total + 1)]
+    assert frase in corpo(cfg, dia_com(cfg, registro, vagas)).replace("\n", " ")
+
+
+def test_aviso_da_pre_nota_manda_conferir_antes_de_se_candidatar(cfg, registro):
+    texto = corpo(cfg, dia_com(cfg, registro, [vaga_bruta(1)])).replace("\n", " ")
+    assert (
+        "Pré-nota sem IA: golpe e visto não foram checados. "
+        "Confira os dois na vaga antes de se candidatar."
+    ) in texto
+
+
+def test_falha_no_registro_diz_que_a_contagem_ficou_de_fora(cfg, tmp_path):
+    caminho = tmp_path / "lidos.jsonl"
+    caminho.write_bytes(b"\xff\xfe\x00")
+    texto = corpo(cfg, dia_com(cfg, caminho, [])).replace("\n", " ")
+    assert "ficou sem contagem" in texto
+    assert "não quer dizer zero" in texto
+    assert "make banco" not in texto
+
+
+@pytest.mark.parametrize("campo", ["titulo", "empresa", "fonte"])
+@pytest.mark.parametrize(
+    "ataque",
+    [
+        "Dev https://golpe.example.com/entrar",
+        "Dev HTTP://golpe.example.com",
+        "Dev www.golpe.example.com",
+        "Dev WWW.golpe.example.com",
+        "(veja:ftp://golpe.example.com)",
+    ],
+)
+def test_url_dentro_de_texto_de_terceiro_nao_vira_link(cfg, registro, campo, ataque):
+    vaga = vaga_bruta(1, **{campo: ataque})
+    texto = corpo(cfg, dia_com(cfg, registro, [vaga]))
+    sem_o_link_validado = texto.replace("https://vagas.empresa-exemplo.example/1", "")
+    assert "://" not in sem_o_link_validado
+    assert "www." not in sem_o_link_validado.lower()
+    assert "golpe.example" not in sem_o_link_validado
+    assert "golpe[.]example[.]com" in sem_o_link_validado
+
+
+def test_texto_com_ponto_e_sem_url_passa_inteiro(cfg, registro):
+    vaga = vaga_bruta(1, titulo="Dev Node.js e .NET Jr.")
+    assert "Dev Node.js e .NET Jr." in corpo(cfg, dia_com(cfg, registro, [vaga]))

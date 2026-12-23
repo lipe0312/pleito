@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -183,9 +183,10 @@ def test_todo_motivo_de_descarte_e_todo_alerta_tem_rotulo():
         assert CONFIG["alertas_da_vaga"][alerta]["rotulo"]
 
 
-def test_intervalo_do_dia_usa_o_fuso_do_painel():
-    inicio, fim = intervalo_do_dia(AGORA.astimezone(AGORA.tzinfo))
-    assert (inicio.hour, inicio.minute, inicio.date()) == (0, 0, AGORA.date())
+def test_intervalo_do_dia_converte_o_instante_para_o_fuso_do_painel():
+    inicio, fim = intervalo_do_dia(datetime(2026, 11, 6, 1, 0, tzinfo=UTC))
+    assert (inicio.date(), inicio.hour, inicio.minute) == (date(2026, 11, 5), 0, 0)
+    assert inicio.utcoffset() == timedelta(hours=-3)
     assert fim - inicio == timedelta(days=1)
 
 
@@ -307,3 +308,127 @@ def test_banco_fora_do_ar_usa_o_erro_que_ja_existe(monkeypatch):
     assert CONFIG["textos"]["erro"]["titulo"] in resposta.text
     assert TEXTOS["sem_vagas"].format(corte=CORTE) not in resposta.text
     assert "nao-pode-vazar" not in resposta.text
+
+
+def bloco_css(seletor: str) -> str:
+    css = Path("src/painel/static/painel.css").read_text(encoding="utf-8")
+    achado = re.search(rf"(?m)^{re.escape(seletor)} \{{(.*?)\}}", css, re.DOTALL)
+    assert achado, seletor
+    return achado.group(1)
+
+
+def contraste(um: str, outro: str) -> float:
+    def luz(cor: str) -> float:
+        canais = [int(cor[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in canais]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    claro, escuro = sorted((luz(um), luz(outro)), reverse=True)
+    return (claro + 0.05) / (escuro + 0.05)
+
+
+def test_rotulo_dos_descartes_diz_que_sao_das_coletadas_hoje():
+    assert TEXTOS["descartes"] == "Descartadas entre as vagas coletadas hoje"
+    assert TEXTOS["descartes"] in hoje(repositorio(descartes={"duplicata": 1}))
+
+
+def test_sem_vaga_boa_so_aponta_os_descartes_quando_ha_descarte():
+    frase = "Veja abaixo por que as outras foram descartadas."
+    vazio = TEXTOS["sem_vagas"].format(corte=CORTE)
+    com = hoje(repositorio(descartes={"duplicata": 1}))
+    sem = hoje(repositorio())
+    assert f"{vazio} {frase}" in com
+    assert vazio in sem
+    assert frase not in sem
+
+
+def test_link_recusado_diz_onde_procurar_a_vaga():
+    linha = linhas_de_vaga(hoje(repositorio([vaga_bruta(1, url="javascript:alert(1)")])))[0]
+    assert "Procure a vaga pelo nome na fonte indicada." in linha
+
+
+def test_pre_nota_tem_peso_e_cor_de_apoio_e_a_nota_final_nao():
+    pre = linhas_de_vaga(hoje(repositorio([vaga_bruta(1)])))[0]
+    final = linhas_de_vaga(hoje(repositorio([vaga_bruta(1, pontuada=True)])))[0]
+    assert 'class="nota nota--pre"' in pre
+    assert 'class="nota nota--final"' in final
+    regra = bloco_css(".nota--pre .nota__valor")
+    assert "font-weight: 400" in regra
+    assert "color: var(--texto-suave)" in regra
+
+
+def test_cor_de_apoio_mantem_contraste_nos_dois_temas():
+    css = Path("src/painel/static/painel.css").read_text(encoding="utf-8")
+    fundos = re.findall(r"--superficie: (#[0-9a-f]{6});", css)
+    apoios = re.findall(r"--texto-suave: (#[0-9a-f]{6});", css)
+    assert len(fundos) == len(apoios) == 2
+    for fundo, apoio in zip(fundos, apoios, strict=True):
+        assert contraste(fundo, apoio) >= 4.5
+
+
+def test_motivo_usa_a_cor_de_texto_principal():
+    linha = linhas_de_vaga(hoje(repositorio([vaga_bruta(1)])))[0]
+    assert f'<p class="motivo">{TEXTOS["motivo_pre_nota"]}</p>' in linha
+    assert "color: var(--texto);" in bloco_css(".motivo")
+
+
+def test_selo_longo_quebra_dentro_da_tela():
+    regra = bloco_css(".selo")
+    assert "white-space: normal" in regra
+    assert "overflow-wrap: anywhere" in regra
+    assert "max-width: 100%" in regra
+
+
+@pytest.mark.parametrize("campo", ["titulo", "local", "fonte"])
+def test_texto_muito_longo_e_cortado_na_tela(campo):
+    maximo = CONFIG["texto_max_chars"]
+    linha = linhas_de_vaga(hoje(repositorio([vaga_bruta(1, **{campo: "z" * 2000})])))[0]
+    assert "z" * (maximo - 1) + "…" in linha
+    assert "z" * maximo not in linha
+
+
+def test_texto_no_limite_nao_e_cortado_e_o_corte_vem_antes_do_escape():
+    maximo = CONFIG["texto_max_chars"]
+    inteiro = linhas_de_vaga(hoje(repositorio([vaga_bruta(1, titulo="z" * maximo)])))[0]
+    assert "z" * maximo in inteiro
+    assert "…" not in inteiro
+    ataque = "<" * 2000
+    linha = linhas_de_vaga(hoje(repositorio([vaga_bruta(1, titulo=ataque)])))[0]
+    assert "&lt;" * (maximo - 1) + "…" in linha
+
+
+ESTADOS_DO_DIA = [
+    "triada",
+    "pontuada",
+    "variante_gerada",
+    "aguardando_aprovacao",
+    "aprovada",
+    "aplicada_aguardando_confirmacao",
+    "aplicada_confirmada",
+    "aplicada_nao_confirmada",
+    "pendente",
+    "teste",
+    "entrevista",
+    "oferta",
+]
+
+
+def test_estados_que_contam_como_vaga_do_dia_moram_no_config():
+    assert CONFIG["estados_vaga_do_dia"] == ESTADOS_DO_DIA
+
+
+def test_consulta_do_dia_usa_a_lista_de_estados_do_config(monkeypatch):
+    abertas = ligar(monkeypatch, [])
+    RepositorioBanco().vagas_do_dia(*intervalo_do_dia(AGORA), 3)
+    assert CONFIG["estados_vaga_do_dia"] in abertas[0][1].consultas[0][1]
+
+
+@pytest.mark.parametrize("estado", ESTADOS_DO_DIA[1:])
+def test_vaga_que_avancou_mantem_nota_final_motivo_e_alerta(monkeypatch, estado):
+    resultado = {"justificativa": "Motivo gravado", "alertas": ["possivel_golpe"]}
+    abertas = ligar(monkeypatch, [linha_do_banco(estado, resultado)])
+    vaga = RepositorioBanco().vagas_do_dia(*intervalo_do_dia(AGORA), 3).vagas[0]
+    assert vaga.pontuada
+    assert vaga.justificativa == "Motivo gravado"
+    assert vaga.alertas == ("possivel_golpe",)
+    assert ") a ON true" in abertas[0][1].consultas[0][0]

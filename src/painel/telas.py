@@ -129,6 +129,13 @@ def _item_pendencia(pendencia: PendenciaAberta) -> HtmlSeguro:
     )
 
 
+def _cortar(texto: str) -> str:
+    maximo = carregar("painel")["texto_max_chars"]
+    if len(texto) <= maximo:
+        return texto
+    return texto[: maximo - 1] + "…"
+
+
 def _link_da_vaga(url: str) -> HtmlSeguro:
     configuracao = carregar("painel")
     textos = configuracao["textos"]["hoje"]
@@ -148,7 +155,7 @@ def _fatos(vaga: VagaDoDia) -> str:
         vaga.empresa or textos["comum"]["sem_empresa"],
         fatos["senioridade"].get(vaga.senioridade, vaga.senioridade),
         fatos["modelo"].get(vaga.modelo, vaga.modelo),
-        vaga.local or fatos["pais"].get(vaga.pais, vaga.pais),
+        _cortar(vaga.local) if vaga.local else fatos["pais"].get(vaga.pais, vaga.pais),
         textos["hoje"]["empresa_alvo"] if vaga.alvo else None,
     )
 
@@ -175,21 +182,25 @@ def _item_vaga(vaga: VagaDoDia) -> HtmlSeguro:
     return renderizar(
         modelo("item_vaga.html"),
         classe=destaque,
-        titulo=vaga.titulo,
+        titulo=_cortar(vaga.titulo),
         meta=_fatos(vaga),
-        fonte=textos["fonte"].format(fonte=vaga.fonte),
+        fonte=textos["fonte"].format(fonte=_cortar(vaga.fonte)),
         link=_link_da_vaga(vaga.url),
         motivo=_motivo(vaga),
         selos=juntar([montar_selo(classe, rotulo) for rotulo, classe in alertas]),
         nota=vaga.nota,
+        classe_nota="final" if vaga.pontuada else "pre",
         tipo_nota=textos["nota_final" if vaga.pontuada else "nota_pre"],
     )
 
 
-def _lista_de_vagas(do_dia: VagasDoDia) -> HtmlSeguro:
+def _lista_de_vagas(do_dia: VagasDoDia, ha_descartes: bool) -> HtmlSeguro:
     textos = carregar("painel")["textos"]["hoje"]
     itens = [_item_vaga(vaga) for vaga in do_dia.vagas]
-    lista = lista_ou_vazio(itens, textos["sem_vagas"].format(corte=corte_de_vaga_boa()))
+    vazio = textos["sem_vagas"].format(corte=corte_de_vaga_boa())
+    if ha_descartes:
+        vazio = f"{vazio} {textos['ver_descartes']}"
+    lista = lista_ou_vazio(itens, vazio)
     if do_dia.total <= len(itens):
         return lista
     aviso = textos["mais_vagas"].format(mostradas=len(itens), total=do_dia.total)
@@ -221,7 +232,7 @@ def pagina_hoje(repositorio: RepositorioLeitura, contexto: Contexto) -> HtmlSegu
         dia=agora.strftime(configuracao["formato_dia"]),
         rotulo_vagas=textos["vagas"],
         total_vagas=do_dia.total,
-        vagas=_lista_de_vagas(do_dia),
+        vagas=_lista_de_vagas(do_dia, bool(descartes)),
         rotulo_descartes=textos["descartes"],
         total_descartes=sum(descartes.values()),
         descartes=_lista_de_descartes(descartes),

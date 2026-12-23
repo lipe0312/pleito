@@ -209,7 +209,9 @@ h2 {
   padding: 0 0.5rem;
   border-radius: 999px;
   font-size: 0.8125rem;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .selo--ok {
@@ -428,6 +430,15 @@ a {
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.nota--pre .nota__valor {
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
+.motivo {
+  color: var(--texto);
 }
 
 .nota__tipo,
