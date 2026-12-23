@@ -234,8 +234,9 @@ def enviar_aviso(
     mensagem: EmailMessage,
     variaveis: Mapping[str, str],
     criar_cliente: Callable[[Mapping[str, str], httpx.Client], ClienteResumo] | None = None,
+    ao_pedir: Callable[[httpx.Request], None] | None = None,
 ) -> str:
-    with httpx.Client() as http:
+    with httpx.Client(event_hooks={"request": [ao_pedir] if ao_pedir else []}) as http:
         return (criar_cliente or _cliente_real)(variaveis, http).enviar_resumo(mensagem)
 
 

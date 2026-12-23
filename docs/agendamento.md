@@ -18,7 +18,8 @@ versionado e nunca é instalado pelo agente.
 ## Monitor das janelas
 
 `make monitor` roda como última rotina, no horário `horarios.monitor`. Ele só lê o registro e
-avisa; nunca roda de novo a rotina que falhou.
+avisa; nunca roda de novo a rotina que falhou. Ele confere se a rotina rodou, não se o email
+chegou: enquanto a rotina `resumo` estiver em dry-run, `ok` no registro não quer dizer enviado.
 
 - Rotinas vigiadas e quantos dias para trás ele confere: `rotinas` e `dias_conferidos` em
   `config/monitor.yaml`. Só entra rotina de horário fixo.

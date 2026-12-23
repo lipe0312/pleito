@@ -11,7 +11,12 @@ from pathlib import Path
 import httpx
 
 from src.agendamento.configuracao import Agendamento, Rotina, agendamento_do_config
-from src.agendamento.executor import gravar_registro, janela_mais_recente, ler_registro
+from src.agendamento.executor import (
+    gravar_registro,
+    janela_mais_recente,
+    ler_execucoes,
+    ler_registro,
+)
 from src.config import RAIZ, carregar
 from src.email.resumo import (
     CabecalhoRecusado,
@@ -78,28 +83,16 @@ def configuracao_monitor() -> ConfiguracaoMonitor:
     )
 
 
-def _conferir_entrada(entrada: dict) -> None:
-    if not isinstance(entrada["rotina"], str) or not isinstance(entrada["status"], str):
-        raise TypeError
-    datetime.fromisoformat(entrada["em"])
-    if entrada["janela"] is not None:
-        datetime.fromisoformat(entrada["janela"])
-
-
 def ler_registro_conferido(caminho: Path) -> list[dict]:
     if not caminho.is_file():
         raise RegistroRuim("ausente")
     try:
         if not caminho.read_bytes().strip():
             raise RegistroRuim("vazio")
-        entradas = ler_registro(caminho)
-        if not isinstance(entradas, list):
-            raise RegistroRuim("corrompido")
-        for entrada in entradas:
-            _conferir_entrada(entrada)
+        entradas = ler_execucoes(caminho)
     except RegistroRuim:
         raise
-    except (OSError, ValueError, TypeError, KeyError) as erro:
+    except (OSError, ValueError) as erro:
         raise RegistroRuim("corrompido") from erro
     if not entradas:
         raise RegistroRuim("vazio")
@@ -143,6 +136,12 @@ def _gravar_avisados(caminho: Path, chaves: set[str]) -> None:
     gravar_registro(caminho, sorted(chaves))
 
 
+def _relativo(caminho: Path) -> str:
+    if caminho.is_relative_to(RAIZ):
+        return str(caminho.relative_to(RAIZ))
+    return caminho.name
+
+
 def _aviso_de_janelas(
     cfg: ConfiguracaoMonitor, perdidas: list[tuple[str, datetime, str]], avisados: set[str]
 ) -> Aviso | None:
@@ -161,7 +160,7 @@ def _aviso_de_janelas(
         )
     if not chaves:
         return None
-    texto = cfg.corpo_janela.format(linhas="\n".join(linhas), log=cfg.log)
+    texto = cfg.corpo_janela.format(linhas="\n".join(linhas), log=_relativo(cfg.log))
     return Aviso(tuple(chaves), cfg.assunto_janela, texto)
 
 
@@ -174,22 +173,19 @@ def avaliar(
         chave = PREFIXO_REGISTRO + erro.problema
         if chave in avisados:
             return None, avisados
-        texto = cfg.problemas[erro.problema].format(caminho=cfg.registro, log=cfg.log)
+        texto = cfg.problemas[erro.problema].format(
+            caminho=_relativo(cfg.registro), log=_relativo(cfg.log)
+        )
         return Aviso((chave,), cfg.assunto_registro, texto), avisados
     vigentes = {chave for chave in avisados if not chave.startswith(PREFIXO_REGISTRO)}
     perdidas = janelas_sem_resumo(cfg, agendamento, entradas, agora)
     return _aviso_de_janelas(cfg, perdidas, vigentes), vigentes
 
 
-def _pode_ter_saido(erro: Exception) -> bool:
-    if not isinstance(erro, httpx.TransportError):
-        return False
-    if isinstance(erro, (httpx.ConnectError, httpx.ConnectTimeout)):
-        return False
-    try:
-        return erro.request.url.path.endswith("send")
-    except RuntimeError:
+def _certamente_nao_saiu(erro: Exception, tentou_enviar: bool) -> bool:
+    if not tentou_enviar or isinstance(erro, (httpx.ConnectError, httpx.ConnectTimeout)):
         return True
+    return isinstance(erro, httpx.HTTPStatusError) and erro.response.is_client_error
 
 
 def executar(
@@ -220,12 +216,19 @@ def executar(
             print(mensagem.get_content().strip())
             return 0
         _gravar_avisados(cfg.avisados, vigentes | set(aviso.chaves))
+        pedidos: list[str] = []
         try:
-            identificador = enviar_aviso(mensagem, variaveis, criar_cliente)
+            identificador = enviar_aviso(
+                mensagem,
+                variaveis,
+                criar_cliente,
+                lambda pedido: pedidos.append(pedido.url.path),
+            )
         except RotuloNaoAplicado:
             raise
         except Exception as erro:
-            if not _pode_ter_saido(erro):
+            tentou_enviar = any(caminho.endswith("send") for caminho in pedidos)
+            if _certamente_nao_saiu(erro, tentou_enviar):
                 _gravar_avisados(cfg.avisados, vigentes)
             raise
     except (DestinoRecusado, CabecalhoRecusado, RotuloAusente) as erro:

@@ -15,7 +15,7 @@ import respx
 from src.agendamento.configuracao import Agendamento, Rotina, agendamento_do_config
 from src.agendamento.executor import executar as executar_rotinas
 from src.agendamento.monitor import configuracao_monitor, executar
-from src.config import carregar
+from src.config import RAIZ, carregar
 from src.email.configuracao import configuracao_gmail
 from src.email.oauth import ClienteOAuth
 from src.email.resumo import ClienteResumo, configuracao_resumo
@@ -103,10 +103,10 @@ def rodar(monitor, argumentos=ENVIAR, agora=None, destino_do_cliente=DESTINO) ->
 def gmail():
     with respx.mock(assert_all_called=False) as rede:
         cfg = configuracao_gmail(copy.deepcopy(carregar("emails")))
-        rede.post(cfg.url_token).mock(
+        token = rede.post(cfg.url_token).mock(
             return_value=httpx.Response(200, json={"access_token": "acesso-1"})
         )
-        rede.get(f"{cfg.url_api}/labels").mock(
+        rotulos = rede.get(f"{cfg.url_api}/labels").mock(
             return_value=httpx.Response(
                 200, json={"labels": [{"id": "Label_77", "name": configuracao_resumo().rotulo}]}
             )
@@ -117,6 +117,7 @@ def gmail():
         envio.rotulagem = rede.post(f"{cfg.url_api}/messages/enviada1/modify").mock(
             return_value=httpx.Response(200, json={"id": "enviada1"})
         )
+        envio.token, envio.rotulos = token, rotulos
         yield envio
 
 
@@ -226,8 +227,9 @@ def test_registro_ruim_vira_aviso_proprio_uma_vez(monitor, gmail, conteudo, prob
     assert gmail.call_count == 1
     enviada = mensagem(gmail)
     assert enviada["Subject"] == monitor.assunto_registro
-    assert str(monitor.registro) in enviada.get_content()
-    esperado = monitor.problemas[problema].format(caminho=monitor.registro, log=monitor.log)
+    esperado = monitor.problemas[problema].format(
+        caminho=monitor.registro.name, log=monitor.log.relative_to(RAIZ)
+    )
     assert enviada.get_content().split() == esperado.split()
 
 
@@ -296,6 +298,86 @@ def test_executor_chama_so_o_monitor_quando_o_registro_esta_corrompido(tmp_path)
         )
     assert chamadas == ["monitor"]
     assert registro.read_text(encoding="utf-8") == "{{"
+
+
+@pytest.mark.parametrize(
+    "conteudo",
+    ["[1, 2]", "{}", '[{"rotina": "resumo"}]', "", "{{"],
+)
+def test_executor_so_roda_o_monitor_com_registro_mal_formado(tmp_path, conteudo):
+    registro = tmp_path / "execucoes.json"
+    registro.write_text(conteudo, encoding="utf-8")
+    cfg = agendamento()
+    organizar = Rotina("gmail_organizar", ("make", "gmail-organizar"), intervalo_min=30)
+    cfg = replace(cfg, rotinas=(organizar, *cfg.rotinas))
+    chamadas = []
+    with pytest.raises(ValueError):
+        executar_rotinas(cfg, registro, dia(9, 0), lambda r: chamadas.append(r.nome) or 0)
+    assert chamadas == ["monitor"]
+    assert registro.read_text(encoding="utf-8") == conteudo
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        httpx.Response(503, json={}),
+        httpx.Response(200, content=b"<html>"),
+        httpx.Response(200, json={}),
+    ],
+)
+def test_envio_que_pode_ter_saido_nao_repete(monitor, gmail, resposta):
+    gravar(monitor, entrada("falha"))
+    ok = gmail.return_value
+    gmail.mock(side_effect=[resposta, ok])
+    with pytest.raises((httpx.HTTPError, ValueError, KeyError)):
+        rodar(monitor)
+    assert rodar(monitor) == 0
+    assert gmail.call_count == 1
+
+
+@pytest.mark.parametrize("etapa", ["token", "rotulos"])
+@pytest.mark.parametrize(
+    "falha",
+    [
+        httpx.ReadTimeout("sem resposta"),
+        httpx.Response(503, json={}),
+        httpx.Response(200, content=b"<html>"),
+    ],
+)
+def test_falha_antes_do_envio_libera_novo_envio(monitor, gmail, etapa, falha):
+    gravar(monitor, entrada("falha"))
+    rota = getattr(gmail, etapa)
+    ok = rota.return_value
+    rota.mock(side_effect=[falha, ok])
+    with pytest.raises((httpx.HTTPError, ValueError, KeyError)):
+        rodar(monitor)
+    assert gmail.call_count == 0
+    assert rodar(monitor) == 0
+    assert gmail.call_count == 1
+
+
+def test_dry_run_nao_grava_estado_nem_quando_o_registro_se_recupera(monitor, gmail):
+    monitor.avisados.write_text('["registro|vazio"]', encoding="utf-8")
+    gravar(monitor, entrada("ok"))
+    assert rodar(monitor, argumentos=[]) == 0
+    assert monitor.avisados.read_text(encoding="utf-8") == '["registro|vazio"]'
+
+
+def test_assunto_com_quebra_de_linha_e_recusado(monitor, gmail, capsys):
+    gravar(monitor, entrada("falha"))
+    ruim = replace(monitor, assunto_janela="aviso\nBcc: outro@exemplo.invalid")
+    assert rodar(ruim) == 2
+    assert gmail.call_count == 0
+    assert monitor.erro_assunto in capsys.readouterr().err
+    assert not monitor.avisados.exists()
+
+
+def test_email_nao_leva_caminho_absoluto_da_maquina(monitor, gmail):
+    dentro = replace(monitor, registro=RAIZ / "dados" / "agendamento" / "inexistente-teste.json")
+    rodar(dentro)
+    texto = mensagem(gmail).get_content()
+    assert "dados/agendamento/inexistente-teste.json" in texto
+    assert str(RAIZ) not in texto
 
 
 def test_config_liga_o_monitor_por_ultimo_e_em_dry_run():
