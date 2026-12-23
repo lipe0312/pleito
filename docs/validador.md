@@ -30,7 +30,7 @@ Limites, listas e nomes de seção vêm de `config/validador.yaml` (chave `conte
 | V20 | bullet ou Sobre sem o terminador, ou com caractere proibido de pontuação | `regras_fidelidade.validar_pontuacao`, `pontuacao` dos padrões |
 | V21 | verbo ou expressão de senioridade inflada sem base nos blocos nem no vocabulário | `regras_fidelidade.validar_senioridade`, `senioridade_inflada` dos padrões |
 | V22 | bullet que perde ou troca o fato do bloco | F5.3, revisão cruzada, ainda não existe |
-| V23 | autoelogio (adjetivo sobre si, vontade de aprender, paixão) em qualquer texto do corpo, pt e en, sem distinguir acento e caixa | `regras_texto.achar_autoelogio`, `autoelogio` dos padrões |
+| V23 | autoelogio (adjetivo sobre si, vontade de aprender, paixão) em qualquer texto do corpo, pt e en, sem distinguir acento e caixa; qualidade que também é termo técnico só conta quando fala da pessoa | `regras_texto.achar_autoelogio`, `autoelogio` dos padrões e `conteudo.autoelogio` |
 | V24 | frase do Sobre sem tecnologia do inventário, projeto ou termo de área das experiências e projetos (indício) | `regras_texto.validar_ancora_do_sobre`, `conteudo.ancora_do_sobre` |
 | V25 | experiências e projetos abaixo da proporção mínima do texto das seções (indício) | `regras_texto.validar_proporcao`, `proporcao_feito_minima` dos padrões |
 

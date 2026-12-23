@@ -224,15 +224,155 @@ def test_nivel_do_autoelogio_vem_da_configuracao():
     assert Regra.AUTOELOGIO in resultado.regras
 
 
+def _frases_de_cada_combinacao(idioma: str) -> list[str]:
+    lista = configuracao_padroes().autoelogio
+    qualidades = lista.qualidades[idioma]
+    pessoas = lista.pessoas[idioma]
+    proprias = [
+        f"{auto} {intensidade} {qualidade}"
+        for auto in lista.autorreferencia[idioma]
+        for intensidade in lista.intensificadores[idioma]
+        for qualidade in qualidades
+    ]
+    juntas = [f"{p} {q}" for p in pessoas for q in qualidades]
+    juntas += [f"{q} {p}" for p in pessoas for q in qualidades]
+    juntas += [f"{q} {depois}" for q in qualidades for depois in lista.depois[idioma]]
+    return [*lista.expressoes[idioma], *lista.pessoais[idioma], *proprias, *juntas]
+
+
 @pytest.mark.parametrize("idioma", ["pt", "en"])
 def test_todo_termo_configurado_e_pego(idioma):
-    autoelogio = configuracao_padroes().autoelogio
-    termos = autoelogio.termos_do_idioma(idioma)
+    frases = _frases_de_cada_combinacao(idioma)
 
-    perdidos = [t for t in termos if not _autoelogios(_com_no_sobre(f"{t}.", idioma))]
+    perdidas = [f for f in frases if not _autoelogios(_com_no_sobre(f"{f}.", idioma))]
 
-    assert termos
-    assert not perdidos
+    assert frases
+    assert not perdidas
+
+
+RECUSADAS = [
+    "Dedicated software engineer.",
+    "Motivated computer science student.",
+    "Desenvolvedor backend proativo.",
+    "Proativo e dinâmico.",
+    "Sou um dedicado desenvolvedor.",
+    "Perfil profissional dinâmico.",
+    "Proativo, dinâmico e organizado.",
+    "Desenvolvedor backend, proativo e dinâmico.",
+    "Proativo.",
+    "Uma pessoa muito dedicada.",
+    "Atualmente sou muito proativo.",
+    "Curioso por natureza.",
+    "Self-taught developer.",
+    "A great team player.",
+    "Dedicated student of computer science.",
+    "Proactive engineer with a focus on APIs.",
+    "Desenvolvedor backend, proativo.",
+    "Dynamic, proactive.",
+    "Atuo como desenvolvedor proativo na equipe.",
+    "Motivated student and developer.",
+    "Proativo e dinâmico no dia a dia.",
+    "Diferencial: proativo e dinâmico.",
+    "Self-taught in Python.",
+    "Dedicated software engineer and tech lead.",
+    "Estudante de Ciência da Computação dedicada e curiosa.",
+]
+
+LEGITIMAS = [
+    "Built a dedicated developer portal.",
+    "Built dedicated developer portal.",
+    "Organized student hackathons.",
+    "Generated dynamic individual reports.",
+    "Criei o perfil do estudante, organizado por curso.",
+    "Montei a página do profissional, organizada por especialidade.",
+    "Built a self-taught model.",
+    "Aggregated team player statistics.",
+    "Organized student and developer hackathons.",
+    "Modos de roteamento: estático, dinâmico.",
+    "Perfil dinâmico do estudante com histórico.",
+    "Desenvolvedor do painel dinâmico com filtros.",
+]
+
+BULLETS_TECNICOS = {
+    "pt": [
+        "Provisionei um servidor dedicado para o ambiente de testes.",
+        "Implementei roteamento dinâmico de mensagens entre filas.",
+        "Organizei o repositório em módulos por domínio.",
+        "Configurei monitoramento proativo com alertas de latência.",
+        "Criei uma fila dedicada para o processamento de imagens.",
+        "Carreguei módulos de forma dinâmica conforme o perfil do usuário.",
+        "Dados do estudante organizados por curso e turno.",
+        "Página dinâmica de perfil do profissional, organizada por área.",
+        "Gerei relatórios dinâmicos individuais por estudante.",
+        "Escrevi o guia do desenvolvedor, organizado por tarefa.",
+        "Perfil do estudante organizado por curso.",
+        "Refatorei o cadastro, motivado pelo estudante que relatou a falha.",
+        "Organizado em camadas, o serviço separa domínio e transporte.",
+    ],
+    "en": [
+        "Provisioned a dedicated server for the staging environment.",
+        "Implemented dynamic routing between message queues.",
+        "Organized the repository into domain modules.",
+        "Set up proactive monitoring with latency alerts.",
+        "Reserved a dedicated thread pool for each professional account.",
+        "Rendered a dynamic profile page for each student.",
+        "Dynamic student dashboard with filters.",
+        "Organized records by course and student.",
+        "Created a dedicated developer sandbox, organized by team.",
+        "Motivated by student feedback, rewrote the search page.",
+        "Organized and committed the developer guides.",
+        "Organized onboarding for each developer.",
+        "Dedicated, isolated queues for the billing service.",
+        "Self-taught model training pipeline.",
+    ],
+}
+
+
+@pytest.mark.parametrize("frase", RECUSADAS)
+def test_autoelogio_comum_e_recusado_no_sobre_e_no_bullet(frase):
+    bullet = tex_rico().replace("Mantive filas com \\tech{RabbitMQ}.", frase)
+    assert bullet != tex_rico()
+
+    assert _autoelogios(_com_no_sobre(frase))
+    assert _autoelogios(bullet)
+
+
+@pytest.mark.parametrize("frase", LEGITIMAS)
+def test_frase_tecnica_legitima_passa_no_sobre_e_no_bullet(frase):
+    bullet = tex_rico().replace("Mantive filas com \\tech{RabbitMQ}.", frase)
+
+    assert not _autoelogios(_com_no_sobre(frase))
+    assert not _autoelogios(bullet)
+
+
+@pytest.mark.parametrize("idioma", ["pt", "en"])
+def test_bullets_tecnicos_nao_sao_autoelogio(idioma):
+    recusados = [f for f in BULLETS_TECNICOS[idioma] if _autoelogios(_com_no_sobre(f, idioma))]
+
+    assert not recusados
+
+
+def test_fim_de_um_item_sem_ponto_nao_se_junta_ao_comeco_do_outro():
+    itens = "Tuned the query that was hard\n    \\item Working set cut in half"
+    tex = tex_rico().replace("Mantive filas com \\tech{RabbitMQ}.", itens)
+
+    assert "\\item Working" in tex
+    assert _autoelogios(_com_no_sobre("The hard working set was cut."))
+    assert not _autoelogios(tex)
+
+
+def test_duas_frases_separadas_por_ponto_nao_se_juntam():
+    frases = "Tuned the query that was hard. Working set cut in half."
+
+    assert not _autoelogios(_com_no_sobre(frases))
+
+
+def test_limite_de_palavras_no_meio_vem_da_configuracao():
+    curto = configuracao_com(conteudo__autoelogio__palavras_no_meio_max=1)
+    tex = _com_no_sobre("Motivated computer science student.")
+
+    assert _autoelogios(tex)
+    assert not _autoelogios(tex, config=curto)
 
 
 def test_retorno_ao_laco_leva_codigo_descricao_e_trecho_marcado():

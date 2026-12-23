@@ -59,7 +59,7 @@ Exemplos fictícios:
 
 Expressões recusadas: {{autoelogio_expressoes}}.
 
-Também são recusados os adjetivos {{autoelogio_qualidades}} quando falam do candidato: depois de {{autoelogio_antes}} (com ou sem {{autoelogio_intensificadores}}) ou antes de {{autoelogio_depois}}.
+Também são recusados os adjetivos {{autoelogio_qualidades}}, e os termos {{autoelogio_pessoais}}, quando falam do candidato: depois de {{autoelogio_autorreferencia}} (com ou sem {{autoelogio_intensificadores}}); no começo da frase ao lado de {{autoelogio_pessoas}}; em par no começo da frase, como dois adjetivos seguidos; ou seguidos de {{autoelogio_depois}}.
 
 Espaço: experiências e projetos ocupam pelo menos {{proporcao_feito_minima}} do texto das seções. Sobre curto, o resto para o que foi feito. Cada frase do Sobre cita uma tecnologia, um projeto ou uma área que aparece nos blocos.
 

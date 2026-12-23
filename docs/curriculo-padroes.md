@@ -68,7 +68,15 @@ O Sobre é reescrito sempre: quem é, o que já construiu e o foco de atuação,
 
 Adjetivo sobre si, vontade de aprender e paixão gastam linha e não provam nada. O texto diz o que foi construído; quem lê tira a conclusão. A lista vive em `autoelogio` e o validador (V23) a aplica, em pt e en, a todo texto do corpo (Sobre, disciplinas, bullets), sem distinguir acento, caixa ou espaço. A recusa não tem exceção para o vocabulário do currículo: se o próprio bloco aprovado traz autoelogio, o modo sem IA também é recusado e o bloco precisa ser reescrito.
 
-Para não pegar termo técnico, a lista tem duas formas. `autoelogio.expressoes` recusam sozinhas. `autoelogio.qualidades` (palavras que também são técnicas) só recusam quando falam da pessoa: depois de `antes`, com ou sem um `intensificadores` no meio, ou antes de `depois`. Por isso "servidor dedicado", "programação dinâmica" e "monitoramento proativo" passam.
+Palavra que também é técnica (dedicado, dinâmico, organizado) só recusa quando fala da pessoa. As listas ficam em `autoelogio` e o contexto em `conteudo.autoelogio` de `config/validador.yaml`:
+
+- `expressoes` recusam sozinhas, em qualquer posição;
+- `qualidades` e `pessoais` (self taught, team player) recusam: depois de `autorreferencia` (sou, i am); no começo do trecho, ao lado de `pessoas` (desenvolvedor, engineer), antes ou depois, com até `palavras_no_meio_max` palavras no meio; em par no começo do trecho ligado por `conjuncoes`; sozinha como frase; no fim de uma frase que começa falando de alguém; ou antes de `depois` (por natureza);
+- vírgula, dois-pontos e parênteses separam trechos; `aberturas` (um, perfil, a) e intensificadores não impedem o começo;
+- depois da pessoa ou da qualidade, a frase precisa acabar ou seguir com `continuacoes` (com, with), para "dedicated developer portal" não contar;
+- `conectores` interrompem a busca no meio; `complemento_do_nome` (de, da) não conta entre a pessoa e a qualidade.
+
+Por isso "servidor dedicado", "programação dinâmica" e "perfil do estudante, organizado por curso" passam. O limite conhecido: é regra de forma, não de sentido, então uma construção incomum pode escapar.
 
 - Bom (fictício): "Construí a API de um sistema de estoque de exemplo e os testes que a cobrem."
 - Ruim (fictício): "Sou muito estudioso e tenho vontade de aprender."

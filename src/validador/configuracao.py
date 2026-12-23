@@ -146,6 +146,15 @@ class AncoraDoSobre(Estrito):
     palavras_genericas: PorIdioma = Field(min_length=2)
 
 
+class AutoelogioDoConteudo(Estrito):
+    palavras_no_meio_max: int = Field(ge=0)
+    aberturas: PorIdioma = Field(min_length=2)
+    conjuncoes: PorIdioma = Field(min_length=2)
+    continuacoes: PorIdioma = Field(min_length=2)
+    complemento_do_nome: PorIdioma = Field(min_length=2)
+    conectores: PorIdioma = Field(min_length=2)
+
+
 class SecoesDoIdioma(Estrito):
     sobre: Fragmento
     formacao: Fragmento
@@ -160,6 +169,7 @@ class ConfiguracaoDoConteudo(Estrito):
     projetos: ProjetosDoConteudo
     copia_da_vaga: CopiaDaVaga
     empresa_da_vaga: EmpresaDaVaga
+    autoelogio: AutoelogioDoConteudo
     ancora_do_sobre: AncoraDoSobre
     negrito: Negrito
     escapes: Escapes
@@ -170,10 +180,12 @@ class ConfiguracaoDoConteudo(Estrito):
         idiomas = set(self.secoes)
         por_idioma = [self.projetos.rotulo_final, self.idioma.marcadores, self.idioma.nomes]
         por_idioma.append(self.ancora_do_sobre.palavras_genericas)
+        por_idioma += [self.autoelogio.aberturas, self.autoelogio.conjuncoes]
+        por_idioma += [self.autoelogio.continuacoes, self.autoelogio.conectores]
+        por_idioma.append(self.autoelogio.complemento_do_nome)
         if any(set(lista) != idiomas for lista in por_idioma):
             raise ValueError(
-                "secoes, rotulo_final, marcadores, nomes e palavras_genericas "
-                "precisam dos mesmos idiomas"
+                "toda lista por idioma do conteudo precisa dos mesmos idiomas das secoes"
             )
         return self
 

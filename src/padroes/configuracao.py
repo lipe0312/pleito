@@ -77,21 +77,12 @@ class ConfiguracaoSobre(Estrito):
 
 class Autoelogio(Estrito):
     expressoes: PorIdioma
+    pessoais: PorIdioma
     qualidades: PorIdioma
-    antes: PorIdioma
+    pessoas: PorIdioma
+    autorreferencia: PorIdioma
     intensificadores: PorIdioma
     depois: PorIdioma
-
-    def termos_do_idioma(self, idioma: str) -> list[str]:
-        qualidades = self.qualidades[idioma]
-        com_antes = [
-            " ".join(parte for parte in (antes, intensidade, qualidade) if parte)
-            for antes in self.antes[idioma]
-            for intensidade in ["", *self.intensificadores[idioma]]
-            for qualidade in qualidades
-        ]
-        com_depois = [f"{q} {depois}" for q in qualidades for depois in self.depois[idioma]]
-        return [*self.expressoes[idioma], *com_antes, *com_depois]
 
 
 class Pontuacao(Estrito):
@@ -154,8 +145,10 @@ class ConfiguracaoPadroes(Estrito):
             self.senioridade_inflada.expressoes,
             self.sobre.frases_vazias,
             self.autoelogio.expressoes,
+            self.autoelogio.pessoais,
             self.autoelogio.qualidades,
-            self.autoelogio.antes,
+            self.autoelogio.pessoas,
+            self.autoelogio.autorreferencia,
             self.autoelogio.intensificadores,
             self.autoelogio.depois,
             *self.foco_sobre.values(),

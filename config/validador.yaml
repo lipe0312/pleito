@@ -213,6 +213,23 @@ conteudo:
   empresa_da_vaga:
     tamanho_minimo: 3
     sufixos: [ltda, s.a., sa, eireli, me, inc, llc, ltd, gmbh, corp, co]
+  autoelogio:
+    palavras_no_meio_max: 3
+    aberturas:
+      pt: [um, uma, o, a, perfil, como, atualmente]
+      en: [a, an, the, as, currently]
+    conjuncoes:
+      pt: [e]
+      en: [and]
+    continuacoes:
+      pt: [com, que, de, em, na, "no", focado, focada, buscando]
+      en: [with, who, of, in, at, focused, seeking, looking]
+    complemento_do_nome:
+      pt: [de, da]
+      en: [of]
+    conectores:
+      pt: [do, com, por, pelo, pela, para, em, "no", na, e, o, a, os, as, um, uma, que, ao]
+      en: [with, for, by, to, the, a, an, that, "on", in, and, per, each]
   ancora_do_sobre:
     palavra_min_chars: 4
     palavras_genericas:
