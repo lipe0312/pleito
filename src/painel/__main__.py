@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 import uvicorn
 
+from src.calendar.agenda import Agenda
+from src.calendar.repositorio import CompromissosEmMemoria
 from src.config import carregar
 from src.painel.app import app, criar_app
 from src.painel.decisoes import FontesDeDecisao
@@ -36,6 +38,7 @@ def main(argv: Sequence[str] = ()) -> None:
             repositorio=repositorio,
             curriculos=CurriculosFicticio.de_arquivo(argumentos.ficticio, agora),
             conteudo=ConteudoFicticio.de_arquivo(argumentos.ficticio),
+            agenda=Agenda.ficticia(CompromissosEmMemoria.de_arquivo(argumentos.ficticio, agora)),
         )
     uvicorn.run(aplicacao, host=configuracao["host_bind"], port=int(configuracao["porta"]))
 

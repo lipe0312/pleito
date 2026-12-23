@@ -7,6 +7,7 @@ from decimal import ROUND_DOWN, Decimal
 from psycopg.types.json import Jsonb
 
 from src.db.auditoria import registrar_auditoria
+from src.email.entrevista import extrair_entrevista
 from src.email.eventos import Decisao, Politica, decidir, politica
 from src.email.modelo import Classificacao, Email, Etapa
 from src.email.remetente import autenticacao_aprovada, dominio_de, endereco_de
@@ -61,6 +62,19 @@ def _estado_atual(cursor, vaga_id: int | None) -> str | None:
     return linha[0] if linha else None
 
 
+def dados_da_entrevista(
+    recebido: EmailRecebido, classificacao: Classificacao, autenticado: bool, decisao: Decisao
+) -> dict[str, object] | None:
+    if (
+        classificacao.etapa is not Etapa.ENTREVISTA
+        or not autenticado
+        or decisao.fila is not None
+    ):
+        return None
+    achada = extrair_entrevista(recebido.email, recebido.recebido_em)
+    return achada.dados() if achada else None
+
+
 def gravar_evento(
     conexao,
     recebido: EmailRecebido,
@@ -83,6 +97,9 @@ def gravar_evento(
             "sugestao": classificacao.sugestao.value if classificacao.sugestao else None,
             "gatilho_manual": classificacao.gatilho_manual,
         }
+        entrevista = dados_da_entrevista(recebido, classificacao, autenticado, decisao)
+        if entrevista is not None:
+            payload["entrevista"] = entrevista
         cursor.execute(
             SQL_EVENTO,
             (

@@ -152,6 +152,7 @@ navegacao:
   - {chave: hoje, rota: /hoje, rotulo: Hoje}
   - {chave: aprovacoes, rota: /aprovacoes, rotulo: Aprovar}
   - {chave: candidaturas, rota: /candidaturas, rotulo: Candidaturas}
+  - {chave: entrevistas, rota: /entrevistas, rotulo: Entrevistas}
   - {chave: curriculos, rota: /curriculos, rotulo: Currículos}
   - {chave: projetos, rota: /projetos, rotulo: Projetos}
 

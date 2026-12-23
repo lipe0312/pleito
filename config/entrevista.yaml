@@ -1,0 +1,136 @@
+fuso_padrao: America/Sao_Paulo
+remetente_do_brasil:
+  sufixos: [.br]
+  plataformas: [gupy, solides, inhire]
+texto_max_chars: 8000
+antecedencia_max_dias: 120
+hora_minima: 7
+hora_maxima: 21
+distancia_max_chars: 80
+duracao_min_min: 10
+duracao_max_min: 480
+
+idioma:
+  pt: [entrevista, sua, seu, voce, dia, horario, ola, sera, com, para, as, das, em, duracao]
+  en: [interview, your, you, the, at, "on", is, hello, hi, will, with, as]
+
+meses:
+  1: [janeiro, january, jan]
+  2: [fevereiro, february, fev, feb]
+  3: [marco, march, mar]
+  4: [abril, april, abr, apr]
+  5: [maio, may, mai]
+  6: [junho, june, jun]
+  7: [julho, july, jul]
+  8: [agosto, august, ago, aug]
+  9: [setembro, september, set, sept, sep]
+  10: [outubro, october, out, oct]
+  11: [novembro, november, nov]
+  12: [dezembro, december, dez, dec]
+
+dias_da_semana:
+  0: [segunda, monday, mon, seg]
+  1: [terca, tuesday, tue, tues, ter]
+  2: [quarta, wednesday, wed, qua]
+  3: [quinta, thursday, thu, thurs, thur, qui]
+  4: [sexta, friday, fri, sex]
+  5: [sabado, saturday, sat, sab]
+  6: [domingo, sunday, sun, dom]
+
+prazo:
+  antes:
+    - prazo
+    - ate
+    - limite
+    - deadline
+    - no later than
+    - until
+    - before
+    - antes de
+    - antes do
+    - expira
+    - encerra
+    - due
+    - finalize
+    - inscricao
+    - inscricoes
+    - webinar
+    - webinario
+    - palestra
+    - workshop
+    - nao sera
+    - will not
+  colado: [by]
+  colado_max_chars: 25
+  depois: [prazo, deadline, limite, no maximo, at the latest]
+
+relativas: [hoje, amanha, today, tomorrow]
+canceladas: [cancelada, cancelado, cancelled, canceled, adiada, adiado, postponed]
+ignorar: ["24/7", "24x7"]
+prefixos_de_resposta: ["re:", "res:", "enc:", "fw:", "fwd:"]
+
+citacao:
+  linha:
+    - mensagem original
+    - original message
+    - mensagem encaminhada
+    - forwarded message
+  autoria:
+    - '^em\b.{0,400}\bescreveu:'
+    - '^on\b.{0,400}\bwrote:'
+  cabecalho_de: ["de:", "from:"]
+  cabecalho_depois: ["enviad", "sent:", "date:", "data:", "para:", "to:"]
+  linhas_juntas: 4
+
+duracao:
+  antes: [duracao, dura, durara, duration, lasts, last, lasting, takes, for, por]
+  depois: [interview, entrevista, call, meeting, conversa, de duracao]
+  enfeites: [prevista, estimada, aproximada, media, cerca, de, e, about, approximately, of, is]
+
+fusos:
+  horario de brasilia: {zona: America/Sao_Paulo}
+  hora de brasilia: {zona: America/Sao_Paulo}
+  brasilia time: {zona: America/Sao_Paulo}
+  horario de sao paulo: {zona: America/Sao_Paulo}
+  sao paulo time: {zona: America/Sao_Paulo}
+  brt: {zona: America/Sao_Paulo}
+  utc: {zona: UTC}
+  gmt: {zona: UTC}
+  et: {zona: America/New_York}
+  eastern time: {zona: America/New_York}
+  est: {zona: America/New_York, deslocamento_h: -5}
+  edt: {zona: America/New_York, deslocamento_h: -4}
+  pacific time: {zona: America/Los_Angeles}
+  pt: {zona: America/Los_Angeles}
+  pst: {zona: America/Los_Angeles, deslocamento_h: -8}
+  pdt: {zona: America/Los_Angeles, deslocamento_h: -7}
+  cet: {zona: Europe/Berlin, deslocamento_h: 1}
+  cest: {zona: Europe/Berlin, deslocamento_h: 2}
+  horario de lisboa: {zona: Europe/Lisbon}
+  lisbon time: {zona: Europe/Lisbon}
+  london time: {zona: Europe/London}
+
+fusos_ambiguos:
+  - ist
+  - cst
+  - cdt
+  - bst
+  - mst
+  - mdt
+  - wet
+  - jst
+  - central time
+  - mountain time
+  - horario local
+  - local time
+  - ct
+  - mt
+  - aest
+  - aedt
+  - art
+  - clt
+  - sgt
+  - msk
+  - horario de manaus
+  - horario de nova york
+  - horario de londres

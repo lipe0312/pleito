@@ -50,7 +50,8 @@ Dia sem vaga boa: o resumo sai mesmo assim, dizendo isso, e nenhuma chamada fort
 ### U2. Resposta de empresa chega por email
 
 ✅ organizador F1.4, classificador F1.2, gravação de evento F1.3 · ⏳ organizador ligado ao
-evento F1.9 (#50), tela Candidaturas F1.6 (#17), Calendar F8.1 (#33) · 👤 autorizar Gmail M1 (#38).
+evento F1.9 (#50), tela Candidaturas F1.6 (#17) · 👤 autorizar Gmail M1 (#38) e a agenda M12.
+✅ Calendar F8.1 (#33), em simulação até o Filipe ligar.
 Hoje a rodada rotula e arquiva, e o `gravar_evento` existe, mas um não chama o outro: isso é o F1.9.
 
 ```mermaid
@@ -70,12 +71,48 @@ flowchart TD
   H -- "sim" --> I["etapa da vaga muda sozinha"]
   H -- "não" --> K2["fila classificar no painel"]
   I --> J{"virou entrevista?"}
-  J -- "sim" --> CAL["evento na agenda do Filipe, sem convidado"]
+  J -- "sim" --> CAL["tela Entrevistas: um clique cria o evento na agenda, sem convidado"]
   P["email pessoal ou alerta do LinkedIn"] --> B
   B -. "não é de candidatura" .-> Z["intocado"]
 ```
 
 Nada é apagado, encaminhado ou respondido. Link de email nunca é aberto sozinho.
+
+**Entrevista marcada** é o evento de tipo `entrevista`, autenticado, fora de fila e com data extraída. Não há
+um tipo novo no banco: a data fica em `evento_email.payload.entrevista`, só com início, fim ou duração,
+fuso e a marca de fuso presumido, nunca com trecho do email.
+
+- Extração por regra, sem IA (`src/email/entrevista.py`, `config/entrevista.yaml`). Não grava quando há
+  mais de uma data ou hora, dia e mês trocáveis sem contexto em português, prazo ("até", "by"), data no
+  passado, dia relativo ("amanhã"), fuso ambíguo ou data em resposta anterior citada.
+- Sem fuso escrito, só remetente do Brasil ganha o fuso da config, marcado como presumido.
+- Limites: email só em HTML chega como resumo curto do Gmail e pode ficar sem data; email gravado antes do
+  F8.1 não ganha data; se a entrevista for remarcada, o evento antigo continua na agenda.
+
+**Entrevista desmarcada ou remarcada:** se chegou outro email da mesma vaga depois do email do cartão, em
+qualquer tipo ou fila, o cartão avisa com a data dele. Avisa, não bloqueia. O aviso depende de o email
+novo ter sido gravado com `vaga_id`, então escapa:
+
+- email que a rodada ainda não leu, ou que saiu da caixa de entrada antes dela
+- email da empresa sem nenhum padrão de etapa no texto (por exemplo, só "precisamos cancelar nossa
+  conversa"): a rodada o ignora e nada é gravado
+- email suspeito ou não autenticado: é gravado sem vaga
+- email sem vínculo único: domínio pessoal ou desconhecido, plataforma sem o nome da empresa no texto, ou
+  mais de uma vaga em andamento na mesma empresa
+- email que chega quando a vaga já está fora de `vinculo.estados_candidatos` (`config/eventos_email.yaml`)
+
+**Criar na agenda** (`/entrevistas`): a tela mostra o que sairia, o clique registra em `auditoria` e só
+então chama o Google. O id do evento vem da vaga e do horário, então repetir não cria outro igual. Sem
+resposta do Google, a tela diz que o evento pode ter sido criado. Uma recusa só encerra o próprio pedido:
+não apaga um evento já criado nem um pedido anterior sem resposta.
+
+Ligar de verdade (👤 M12):
+
+1. no projeto do Google Cloud, ative a Google Calendar API e acrescente só o escopo `calendar.events`
+   na tela de consentimento
+2. rode `make calendar-autorizar` e aceite no navegador; o token vai para o Keychain, serviço
+   `pleito-calendar`, sem tocar no do Gmail
+3. ponha `PLEITO_CALENDAR_MODO=criar_real` no `.env` e reinicie o painel; qualquer outro valor é simulação
 
 ### U3. Vaga da Gupy (sempre manual, ADR 0011)
 
@@ -126,7 +163,7 @@ flowchart TD
 | chave da OpenAI ou tier desligado | coleta, filtros, validador, gerador com blocos base, painel | pré-nota, nota final, chat |
 | banco parado | `make testes` e lint | `make testes-banco` (Gate B pulado) e o painel com dado |
 | token do submit real (M4) | aplicador inteiro em `dry_run` | a prova da página de confirmação |
-| escopo do Calendar (M12) | F8.1 nos testes | evento real na agenda |
+| escopo do Calendar (M12) | F8.1 nos testes e a tela em simulação | evento real na agenda |
 
 ### U6. Rodada semanal com agente pessoal
 
@@ -426,20 +463,21 @@ sequenceDiagram
   Note over A,V: CAPTCHA nunca é resolvido, vira pendência
 ```
 
-### R9. Gerar currículo por vaga ✅ F2.2, F2.3, F3.1 e F3.3, ⏳ F5.1 (#26) e F5.2 (#27)
+### R9. Gerar currículo por vaga ✅ F2.2, F2.3, F3.1, F3.3, F5.1 e F5.5, ⏳ F5.2 (#27)
 
-`make gerar VAGA=ID FAMILIA=F IDIOMA=pt`; refação com `MOTIVO="..." make gerar VAGA=ID`. Detalhes em `docs/geracao.md`.
+`make gerar VAGA=ID FAMILIA=F IDIOMA=pt`; refação com `MOTIVO="..." make gerar VAGA=ID`. Detalhes em `docs/geracao.md`. Chat e agente entram direto em `propor_versao` do mesmo serviço, com as mesmas conferências.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant L as src/gerador/laco.py
+  participant S as src/gerador/servico.py
   participant C as dados/conteudo blocos e inventário
   participant R as roteador LLM
   participant T as template travado e pdflatex
   participant V as src/validador
   participant D as dados/vagas/ID
-  participant DB as pendencia
+  participant DB as Postgres
   L->>C: blocos, inventário, travado
   loop até laco.tentativas_max
     alt 1ª tentativa sem roteador, tier ou orçamento
@@ -463,7 +501,15 @@ sequenceDiagram
     L->>L: bloqueio volta como código e trecho marcado; nota abaixo do mínimo pede uma melhoria
   end
   alt alguma aprovada
-    L->>D: cv.tex, cv.pdf, diff.json, validacao.json e historico.json
+    L->>S: tentativa escolhida e autor
+    S->>DB: trava da vaga e última versão
+    alt mesma proposta da última versão
+      S-->>L: versão que já existe, nada muda
+    else proposta nova
+      S->>DB: INSERT versao_curriculo com hash do PDF
+      S->>D: cv.tex, cv.pdf, diff.json, validacao.json e historico.json
+      S->>DB: commit; se falhar, os arquivos voltam ao que eram
+    end
   else nenhuma
     L->>DB: INSERT pendência curriculo_invalido com os códigos e a melhor tentativa
   end

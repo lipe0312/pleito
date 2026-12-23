@@ -1,0 +1,108 @@
+cliente: segredos/gmail_cliente.json
+escopos:
+  - https://www.googleapis.com/auth/calendar.events
+url_autorizacao: https://accounts.google.com/o/oauth2/v2/auth
+url_token: https://oauth2.googleapis.com/token
+url_eventos: https://www.googleapis.com/calendar/v3/calendars/primary/events
+timeout_s: 20
+keychain:
+  binario: /usr/bin/security
+  servico: pleito-calendar
+  conta: refresh-token
+loopback:
+  host: 127.0.0.1
+  porta: 0
+  espera_s: 300
+  mensagem: "Autorizacao recebida. Pode fechar esta aba."
+
+modo:
+  variavel: PLEITO_CALENDAR_MODO
+  valor_que_cria: criar_real
+
+evento:
+  duracao_padrao_min: 60
+  duracao_max_min: 720
+  texto_max_chars: 80
+  formato_data: "%d/%m/%Y"
+  sem_titulo: vaga sem título
+  titulo: "Entrevista: {vaga} ({empresa})"
+  titulo_sem_empresa: "Entrevista: {vaga}"
+  descricao: "Criado pelo pleito a partir do email de {dominio}, recebido em {recebido}. Confira o horário e o link da reunião no email original."
+  descricao_fuso: "Fuso presumido: {fuso}."
+  descricao_duracao: "Duração presumida: {minutos} minutos."
+
+nomes_de_fuso:
+  America/Sao_Paulo: horário de Brasília
+  America/New_York: horário de Nova York
+  America/Los_Angeles: horário de Los Angeles
+  Europe/Lisbon: horário de Lisboa
+  Europe/London: horário de Londres
+  Europe/Berlin: horário de Berlim
+
+motivos_de_limite: [rateLimitExceeded, userRateLimitExceeded, quotaExceeded, dailyLimitExceeded]
+
+janela_dias: 120
+limite: 100
+ator: painel
+prefixo_id: pleito
+
+tela:
+  titulo: Entrevistas
+  proximas: Próximas entrevistas
+  conferir: Confira no email
+  vazio: "Nenhum email de entrevista. Eles aparecem aqui depois que o organizador do Gmail roda."
+  sem_proximas: Nenhuma entrevista com data lida do email.
+  sem_vaga: Sem vaga ligada
+  sem_dominio: remetente sem domínio
+  dias_da_semana: [segunda, terça, quarta, quinta, sexta, sábado, domingo]
+  formato_hora: "%H:%M"
+  formato_local: "%d/%m %H:%M"
+  quando: "{dia}, {data}, das {inicio} às {fim} ({fuso})"
+  horario_local: "No seu horário: {quando}."
+  fuso_presumido: "Presumido: {fuso}. O email não diz o fuso, confira nele antes de clicar."
+  duracao_presumida: "Presumido: {minutos} minutos de duração. O email não diz quanto dura."
+  email_mais_novo: "Chegou outro email desta vaga em {quando}. Confira se a entrevista mudou antes de clicar."
+  email_mais_novo_criado: "Chegou outro email desta vaga em {quando}. Se a entrevista mudou, ajuste a agenda à mão."
+  recebido: "Email de {dominio}, recebido em {quando}"
+  rotulo_titulo: Título na agenda
+  rotulo_descricao: Descrição na agenda
+  efeito_simulacao: "Simulação: o botão só registra o que seria criado. Nada vai para a sua agenda."
+  efeito_criar: "Cria o evento na sua agenda principal, sem convidado e sem convite."
+  botao_simular: Simular evento
+  botao_criar: Criar evento na agenda
+  botao_repetir: Tentar de novo
+  selos:
+    criado: {rotulo: Na agenda, classe: ok}
+    incerto: {rotulo: Confira a agenda, classe: atencao}
+    simulacao: {rotulo: Simulação, classe: neutro}
+    impedido: {rotulo: Sem evento, classe: atencao}
+  impedimentos:
+    nao_autenticado: "O remetente não passou na checagem de autenticidade, então o pleito não cria este evento. Confira no email se ele é mesmo da empresa e, se for, marque na agenda à mão."
+    em_fila: 'Este email está na fila "{fila}" do painel, então o pleito não cria este evento. Confira no email e, se for o caso, marque na agenda à mão.'
+    sem_data: "Não achei uma data segura no email. Abra o email e marque na agenda à mão."
+    passada: "O horário lido no email já passou. Se foi remarcada, abra o email mais novo."
+  estados:
+    criado: "Este evento já está na sua agenda."
+    incerto: "Um pedido anterior ficou sem resposta e pode ter criado o evento. Confira a agenda. Tentar de novo não cria outro igual."
+  resultados:
+    simulado: "Simulação registrada. Nada foi criado na sua agenda."
+    criado: "Evento criado na sua agenda."
+    ja_existia: "O Google já tinha este evento, então nada novo foi criado. Se você o apagou da agenda, marque à mão."
+    ja_criado: "Este evento já foi criado. Nada novo saiu."
+    incerto: "O Google não respondeu direito. O evento pode ter sido criado: confira a agenda. Tentar de novo não cria outro igual."
+    sem_autorizacao: "Falta autorizar a agenda. Rode make calendar-autorizar no terminal e tente de novo."
+    sem_acesso: "O Google negou o acesso. Confira se a Google Calendar API está ativa e rode make calendar-autorizar de novo."
+    token_indisponivel: "O Google não liberou o acesso agora. Nada foi criado. Tente de novo em alguns minutos."
+    recusado: "O Google recusou o evento. Nada foi criado. Marque na agenda à mão."
+    trava: "O pleito não enviou o pedido, por uma regra de segurança. Nada foi criado. Marque na agenda à mão."
+    limite_de_uso: "O Google limitou os pedidos agora. Nada foi criado. Tente de novo em alguns minutos."
+    sem_banco: "Não consegui registrar o pedido no banco, então nada foi criado. Rode make banco-status e tente de novo."
+    inexistente: "Este email de entrevista não existe mais. Recarregue a página."
+  status:
+    nao_autenticado: 409
+    em_fila: 409
+    sem_data: 409
+    passada: 409
+    ja_criado: 409
+    sem_banco: 422
+    inexistente: 404

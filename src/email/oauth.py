@@ -193,6 +193,7 @@ def autorizar(
     cliente: ClienteOAuth | None = None,
     abrir_navegador: Callable[[str], object] = webbrowser.open,
     criar_servidor: Callable[[str, int, str], ServidorLoopback] = ServidorLoopback,
+    exigir_escopos: Callable[[list[str]], None] = exigir_escopos_permitidos,
 ) -> None:
     cliente = cliente or ler_cliente(cfg.caminho_cliente)
     verifier, challenge = gerar_pkce()
@@ -206,7 +207,7 @@ def autorizar(
     codigo = validar_callback(consulta, state)
     tokens = trocar_codigo(cfg, cliente, codigo, verifier, redirect_uri, http)
     concedidos = tokens.get("scope", "").split()
-    exigir_escopos_permitidos(concedidos or list(cfg.escopos))
+    exigir_escopos(concedidos or list(cfg.escopos))
     refresh_token = tokens.get("refresh_token")
     if not refresh_token:
         raise RefreshTokenAusente("o Google nao devolveu refresh_token")

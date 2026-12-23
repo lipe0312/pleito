@@ -503,12 +503,27 @@ main h1,
   outline-offset: 2px;
 }
 
+.resultado {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
+.resultado:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
 .decisao-pdf .pdf {
   height: 55vh;
 }
 
 .decisao--bloco .erro-form {
   flex-basis: 100%;
+}
+
+.presumido {
+  color: var(--atencao);
+  font-weight: 600;
 }
 
 .botao:disabled {
@@ -530,6 +545,19 @@ main h1,
   nav a {
     justify-content: center;
     padding: 0 0.25rem;
+  }
+
+  .topo {
+    padding: 0 0.5rem;
+  }
+
+  nav {
+    gap: 0;
+  }
+
+  nav a {
+    padding: 0 0.3125rem;
+    font-size: 0.875rem;
   }
 
   .item {
