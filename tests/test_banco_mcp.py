@@ -10,8 +10,15 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from src.mcp_pleito.configuracao import configuracao_agente, fontes_escondidas
-from src.mcp_pleito.consultas import consultar_vaga, consultar_vagas
+from src.mcp_pleito.consultas import (
+    consultar_sistema_ativo,
+    consultar_vaga,
+    consultar_vagas,
+    pedir_pendencia,
+)
+from src.mcp_pleito.erros import Falha
 from src.mcp_pleito.fonte import FiltroDeVagas
+from src.mcp_pleito.fonte_real import _falha_do_banco
 from tests.apoio_mcp import configuracao_sem_alertas
 
 PAPEL = "pleito_agente"
@@ -230,3 +237,76 @@ def test_vaga_de_alerta_some_das_consultas_so_com_a_chave_desligada(transacao, f
     assert vistas[False][1].id == de_alerta
     assert de_board in vistas[True][0] and de_alerta not in vistas[True][0]
     assert vistas[True][1] is None
+
+
+def _inserir_versao(conexao, vaga_id: int, agente: str = "claude") -> None:
+    como(
+        conexao,
+        PAPEL,
+        """
+        INSERT INTO versao_curriculo (
+            vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas, origem,
+            agente
+        )
+        VALUES (%s, 'backend_arquitetura', 'pt', 1, 'cv.tex', 'cv.pdf', %s, 1, 'agente', %s)
+        """,
+        (vaga_id, hashlib.sha256(b"ficticio").digest(), agente),
+    )
+
+
+def test_recusa_do_gatilho_vira_vaga_fechada_e_nome_invalido_nao(transacao):
+    with pytest.raises(psycopg.errors.CheckViolation) as fechada:
+        _inserir_versao(transacao, _vaga(transacao, estado="descoberta"))
+    assert _falha_do_banco(fechada.value) is Falha.VAGA_FECHADA
+    with pytest.raises(psycopg.errors.CheckViolation) as nome_invalido:
+        _inserir_versao(transacao, _vaga(transacao), agente="Nome Invalido")
+    assert _falha_do_banco(nome_invalido.value) is Falha.BANCO_INDISPONIVEL
+
+
+@pytest.mark.parametrize("ligada", [True, False])
+def test_agente_le_se_o_sistema_esta_ativo(transacao, ligada):
+    como(
+        transacao,
+        None,
+        "UPDATE flag_sistema SET ligada = %s WHERE chave = 'sistema_ativo'",
+        (ligada,),
+    )
+    with transacao.transaction(), transacao.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE pleito_agente")
+        assert consultar_sistema_ativo(transacao) is ligada
+        cursor.execute("RESET ROLE")
+
+
+def _pedir_como_agente(conexao, vaga_id: int) -> None:
+    with conexao.transaction(), conexao.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE pleito_agente")
+        pedir_pendencia(conexao, vaga_id, "claude")
+        cursor.execute("RESET ROLE")
+
+
+def test_limite_abre_uma_pendencia_so_e_so_para_vaga_aberta(transacao):
+    [(funcao,)] = como(
+        transacao, None, "SELECT to_regproc('pleito.abrir_pendencia_do_agente')::text"
+    )
+    if funcao is None:
+        pytest.skip("a migration da pendencia do agente ainda nao existe")
+    aberta, fechada = _vaga(transacao), _vaga(transacao, estado="encerrada")
+    for vaga_id in (aberta, aberta, fechada):
+        _pedir_como_agente(transacao, vaga_id)
+    linhas = como(
+        transacao,
+        None,
+        "SELECT vaga_id, categoria, link FROM pendencia WHERE vaga_id = ANY(%s)",
+        ([aberta, fechada],),
+    )
+    assert linhas == [(aberta, "limite_do_agente", None)]
+
+
+def test_agente_nao_insere_pendencia_direto(transacao):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        como(
+            transacao,
+            PAPEL,
+            "INSERT INTO pendencia (vaga_id, categoria, detalhe) VALUES (%s, 'x', 'x')",
+            (_vaga(transacao),),
+        )

@@ -12,6 +12,8 @@ from src.padroes.configuracao import Marcacao, configuracao_padroes
 from src.validador.resultado import Regra
 
 Texto = Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
+NomeDeArquivo = Annotated[str, StringConstraints(pattern=r"^[a-z_]+\.[a-z]+$")]
+EstadoAberto = Literal["triada", "pontuada", "variante_gerada", "aguardando_aprovacao"]
 Padroes = Annotated[list[re.Pattern[str]], Field(min_length=1)]
 
 
@@ -77,6 +79,23 @@ class Curriculo(Estrito):
     regras_com_trecho: list[Regra]
 
 
+class RegrasDaProposta(Estrito):
+    agente: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{1,39}$")]
+    modelo: Texto
+    prompt_versao: Texto
+    estados: list[EstadoAberto] = Field(min_length=1)
+    tentativas_por_vaga: int = Field(gt=0)
+    janela_da_vaga_dias: int = Field(gt=0)
+    propostas_por_rodada: int = Field(gt=0)
+    rodada_horas: int = Field(gt=0)
+    pasta: Identificador
+    arquivo: NomeDeArquivo
+    trava: NomeDeArquivo
+    regras_com_trecho: list[Regra]
+    orientacao_padrao: Texto
+    orientacoes: dict[Texto, Texto]
+
+
 class Mascaras(Estrito):
     neutro: Texto
     invisiveis: re.Pattern[str]
@@ -96,6 +115,10 @@ class TextosDaResposta(Estrito):
     motivo_pre_nota: Texto
     motivo_ausente: Texto
     sem_descricao: Texto
+    aviso_da_recusa: Texto
+    versao_gravada: Texto
+    versao_repetida: Texto
+    base_do_diff: Texto
 
 
 class DescricaoDaFerramenta(Estrito):
@@ -112,6 +135,7 @@ class ConfiguracaoAgente(Estrito):
     blocos: BlocosVisiveis
     padroes: PadroesVisiveis
     curriculo: Curriculo
+    proposta: RegrasDaProposta
     mascaras: Mascaras
     textos: TextosDaResposta
     erros: dict[Falha, Texto]
@@ -122,6 +146,13 @@ class ConfiguracaoAgente(Estrito):
         faltando = set(Falha) - set(self.erros)
         if faltando:
             raise ValueError(f"falha sem mensagem: {sorted(faltando)}")
+        return self
+
+    @model_validator(mode="after")
+    def _so_propoe_para_vaga_visivel(self) -> ConfiguracaoAgente:
+        escondidos = set(self.proposta.estados) - set(self.vagas.estados_visiveis)
+        if escondidos:
+            raise ValueError(f"proposta aceita em estado que o agente nao ve: {sorted(escondidos)}")
         return self
 
     def exigir_marca_reconhecida(self, marcacao: Marcacao) -> None:

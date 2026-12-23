@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from urllib.parse import unquote, unquote_plus
 
 from src.config import carregar
@@ -18,6 +18,7 @@ ENTRE_PARAMETROS = re.compile(r"[?#&]")
 SEPARADOR_DE_NOME = r"[\s.,_\-]+"
 TAMANHO_DA_PARTICULA = 3
 DIGITOS_FINAIS_DO_TELEFONE = 8
+SEM_LETRA_NA_PONTA = re.compile(r"^\W+|\W+$")
 LETRAS_LATINAS = range(0x00C0, 0x0250)
 
 
@@ -27,6 +28,28 @@ class TextoMarcado(str):
 
 class LinkConferido(str):
     __slots__ = ()
+
+
+def _textos(valor: object) -> Iterator[str]:
+    if isinstance(valor, str):
+        yield valor
+    elif isinstance(valor, dict):
+        for filho in valor.values():
+            yield from _textos(filho)
+    elif isinstance(valor, list):
+        for filho in valor:
+            yield from _textos(filho)
+
+
+def _forma(palavra: str) -> str:
+    return SEM_LETRA_NA_PONTA.sub("", palavra)
+
+
+def trecho_dos_slots(trecho: str, slots: object) -> str:
+    conhecidas = {_forma(palavra) for texto in _textos(slots) for palavra in texto.split()} - {""}
+    palavras = trecho.split()
+    proprias = [i for i, palavra in enumerate(palavras) if _forma(palavra) in conhecidas]
+    return " ".join(palavras[proprias[0] : proprias[-1] + 1]) if proprias else ""
 
 
 def _sem_acento(texto: str) -> str:

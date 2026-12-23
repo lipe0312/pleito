@@ -218,7 +218,7 @@ def test_curriculo_da_vaga_sai_dos_arquivos_gravados(tmp_path, banco_falso):
     antes = {"sobre": {"antes": {"texto": "Antigo."}, "depois": {"texto": "Novo."}}}
     gravar_versao(
         pasta_da_vaga(tmp_path, "41"),
-        violacoes=[violacao("indicio")],
+        violacoes=[violacao("indicio") | {"trecho": "0000-1234 Texto do sobre da fam"}],
         custos=("0.01", "0.02"),
         anterior=antes,
     )
@@ -227,7 +227,7 @@ def test_curriculo_da_vaga_sai_dos_arquivos_gravados(tmp_path, banco_falso):
     assert resposta["mudou"] == [
         {"slot": "sobre", "antes": {"texto": "Antigo."}, "depois": {"texto": "Novo."}}
     ]
-    assert resposta["violacoes"][0]["trecho"] == "trecho do curriculo"
+    assert resposta["violacoes"][0]["trecho"] == "Texto do sobre da"
 
 
 def test_curriculo_ausente_ou_por_atalho_nao_sai(tmp_path, banco_falso):

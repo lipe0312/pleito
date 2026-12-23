@@ -15,6 +15,7 @@ from tests.apoio_mcp import (
     CHAMADAS,
     MODOS,
     atendente_ficticio,
+    conferir_primeira_chamada,
     configuracao_sem_alertas,
     conversar,
     dados_ficticios,
@@ -22,7 +23,9 @@ from tests.apoio_mcp import (
     responder,
 )
 
-LISTA_ESPERADA = {"listar_vagas", "ler_vaga", "ler_blocos", "ler_padroes", "ler_curriculo"}
+LEITURA = {"listar_vagas", "ler_vaga", "ler_blocos", "ler_padroes", "ler_curriculo"}
+ESCRITA = {"propor_curriculo"}
+LISTA_ESPERADA = LEITURA | ESCRITA
 
 
 @pytest.fixture
@@ -41,17 +44,16 @@ def test_cliente_lista_e_chama_cada_ferramenta(atendente, modo):
 
     ferramentas, respostas = conversar(atendente, roteiro, modo)
     assert {f.name for f in ferramentas} == LISTA_ESPERADA
-    for resposta in respostas.values():
-        assert not resposta.is_error
-        assert json.loads(resposta.content[0].text)
+    for nome, resposta in respostas.items():
+        conferir_primeira_chamada(nome, resposta)
 
 
-def test_toda_ferramenta_e_so_leitura_e_fecha_a_entrada(atendente):
+def test_so_propor_curriculo_escreve_e_toda_ferramenta_fecha_a_entrada(atendente):
     async def roteiro(cliente):
         return (await cliente.list_tools()).tools
 
     for ferramenta in conversar(atendente, roteiro):
-        assert ferramenta.annotations.read_only_hint is True
+        assert ferramenta.annotations.read_only_hint is (ferramenta.name in LEITURA)
         assert ferramenta.annotations.destructive_hint is False
         assert ferramenta.input_schema["additionalProperties"] is False
         assert ferramenta.description and ferramenta.title
@@ -243,6 +245,7 @@ def test_blocos_saem_sem_link_e_sem_comando_latex(atendente):
     assert experiencia["fatos"]["periodo"] == "01/2025 -- 12/2025"
     assert "\\tech" not in json.dumps(resposta)
     assert resposta["inventario"] == ["Python", "PostgreSQL"]
+    assert resposta["disciplinas"] == []
     assert responder(atendente, "ler_blocos", {"idioma": "en"})["blocos"][1]["fatos"]["cargo"] == (
         "Data Intern"
     )
@@ -347,9 +350,10 @@ def test_chave_desligada_tira_a_vaga_de_alerta_de_toda_ferramenta():
     com_vaga_id = [
         nome for nome, f in atendente.ferramentas.items() if "vaga_id" in f.entrada.model_fields
     ]
-    assert set(com_vaga_id) == {"ler_vaga", "ler_curriculo"}
+    assert set(com_vaga_id) == {"ler_vaga", "ler_curriculo", "propor_curriculo"}
     for nome in com_vaga_id:
-        assert falhar(atendente, nome, {"vaga_id": 302})["erro"] == "vaga_inexistente"
+        pedido = {**CHAMADAS[nome][0], "vaga_id": 302}
+        assert falhar(atendente, nome, pedido)["erro"] == "vaga_inexistente"
 
 
 def test_toda_plataforma_de_alerta_e_coberta_pela_chave():

@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from src.mcp_pleito.__main__ import escolher_fonte
 from src.mcp_pleito.configuracao import configuracao_agente
 from src.mcp_pleito.fonte_ficticia import FonteFicticia
 from src.mcp_pleito.fonte_real import FonteReal
-from tests.apoio_mcp import CHAMADAS, FIXTURE
+from tests.apoio_mcp import CHAMADAS, FIXTURE, conferir_primeira_chamada
 
 PACOTE = RAIZ / "src" / "mcp_pleito"
 MODULOS_PROIBIDOS = {
@@ -46,6 +47,9 @@ MODULOS_PROIBIDOS = {
     "urllib.request",
     "uvicorn",
 }
+
+
+ESCRITAS_PERMITIDAS = {"cota.py": {"mkdir", "write_text"}}
 
 
 def _importados(caminho: Path) -> set[str]:
@@ -80,8 +84,7 @@ def _usar_por_stdio(argumentos: list[str], comando: str = sys.executable) -> lis
             nomes = [f.name for f in (await cliente.list_tools()).tools]
             for nome in nomes:
                 resposta = await cliente.call_tool(nome, CHAMADAS[nome][0])
-                assert not resposta.is_error, nome
-                assert json.loads(resposta.content[0].text)
+                conferir_primeira_chamada(nome, resposta)
             return nomes
 
     return asyncio.run(asyncio.wait_for(rodar(), timeout=60))
@@ -132,4 +135,13 @@ def test_pacote_nao_escreve_no_banco_nem_em_arquivo(caminho):
     sql = [texto.strip().lower() for texto in _textos(caminho)]
     assert not [texto for texto in sql if texto.startswith(comandos)]
     escritas = {"write_text", "write_bytes", "mkdir", "unlink", "commit", "print", "eval", "exec"}
-    assert not _chamadas(caminho) & escritas
+    assert _chamadas(caminho) & escritas == ESCRITAS_PERMITIDAS.get(caminho.name, set())
+
+
+@pytest.mark.parametrize("caminho", sorted(PACOTE.glob("*.py")), ids=lambda c: c.name)
+def test_pacote_so_consulta_e_so_chama_a_funcao_de_pendencia(caminho):
+    sql = [t for t in _textos(caminho) if re.search(r"\bpleito\.|\bFROM\b", t)]
+    chamadas = {nome for texto in sql for nome in re.findall(r"pleito\.(\w+)\(", texto)}
+    assert chamadas <= {"abrir_pendencia_do_agente"}
+    proibidas = r"\b(?:insert|update|delete|aprovacao|candidatura|evento_email)\b"
+    assert not [texto for texto in sql if re.search(proibidas, texto, re.IGNORECASE)]

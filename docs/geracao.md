@@ -159,6 +159,15 @@ Códigos de recusa: os do validador (`V1` a `V25`, ou o nome da regra sem códig
 - **Falha no próprio commit**: o Postgres pode ter aplicado antes do erro, e aí a versão existe e é a aprovável. Por isso `tentativas/N` fica, para o PDF dela nunca faltar; se o commit não valeu, sobra uma pasta órfã, inofensiva. Os arquivos da raiz e `historico.json` voltam à última versão confirmada, e o erro sobe. Repetir a mesma proposta, ou `make gerar`, resolve: se a versão está no banco, ela volta com `repetida=True` e a raiz é publicada a partir da tentativa dela; se não está, é criada. Até lá, quem precisa do PDF aprovável lê `caminho_pdf` do banco, não o `cv.pdf` da raiz.
 - **Refações ao mesmo tempo**: `refazer` lê e grava `refacoes` com a mesma trava, então duas não passam de `laco.refacoes_max` nem perdem a entrada uma da outra. A trava fica solta durante a chamada ao modelo.
 
+### Proposta do agente (F5.7)
+
+A ferramenta `propor_curriculo` do servidor MCP chama `propor_versao` com a conexão do componente
+`agente`. Vaga, blocos, inventário e cabeçalho são carregados pelo servidor; do agente vêm só família,
+idioma e slots. O `abrir` do `BancoDaVaga` confere `sistema_ativo` e o estado da vaga a cada conexão,
+então a conferência se repete depois da compilação, antes de gravar. A resposta traz o diff contra
+`slots_sem_ia` da família, sem o texto da vaga. Limites, respostas e o que a conferência não pega estão
+em `docs/agentes-mcp.md`.
+
 ## Onde ver (F3.4)
 
 `/curriculos` no painel lista as famílias (`dados/familias/<nome>/`) e as versões por vaga

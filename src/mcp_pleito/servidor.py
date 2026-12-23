@@ -18,9 +18,9 @@ def _descrever(atendente: Atendente) -> list[types.Tool]:
             description=descricoes[ferramenta.nome].descricao,
             input_schema=ferramenta.entrada.model_json_schema(),
             annotations=types.ToolAnnotations(
-                read_only_hint=True,
+                read_only_hint=not ferramenta.escreve,
                 destructive_hint=False,
-                idempotent_hint=True,
+                idempotent_hint=not ferramenta.escreve,
                 open_world_hint=False,
             ),
         )

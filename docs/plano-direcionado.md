@@ -228,8 +228,12 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   em `config/agente.yaml`): `listar_vagas`, `ler_vaga`, `ler_blocos`, `ler_padroes` e `ler_curriculo`
   por stdio, com varredura de contato em toda resposta e a view `motivo_da_nota` (migration
   `0008_motivo_da_nota.sql`, policy `0010_motivo_da_nota.sql`); escrita fica no F5.7 a F5.9
+- [x] F5.7, `propor_curriculo` no servidor MCP: o agente manda os slots, o serviço do F5.5 confere,
+  compila e grava versão de origem `agente`, ou devolve código, trecho e o que falta; só vaga visível e
+  não aprovada, só com `sistema_ativo` ligado, com limite por vaga e por rodada em `config/agente.yaml`;
+  a pendência ao estourar o limite espera a função `abrir_pendencia_do_agente` no banco
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
-  F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
+  F5.8 e F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
 
 ## Contexto a ler antes de implementar

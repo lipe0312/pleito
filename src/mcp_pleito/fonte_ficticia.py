@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
+from typing import NoReturn
 
 import yaml
 
@@ -9,6 +10,7 @@ from src.conteudo.modelo import Blocos, Inventario, validar_conteudo
 from src.gerador.travado import Travado
 from src.mcp_pleito.arquivos import curriculo_dos_registros, identidade_do_travado
 from src.mcp_pleito.configuracao import ConfiguracaoAgente, fontes_escondidas
+from src.mcp_pleito.erros import ErroDaFerramenta, Falha
 from src.mcp_pleito.fonte import (
     CurriculoGravado,
     FiltroDeVagas,
@@ -71,3 +73,9 @@ class FonteFicticia:
     def curriculo(self, vaga_id: int) -> CurriculoGravado | None:
         registros = self._curriculos.get(vaga_id)
         return curriculo_dos_registros(**registros) if registros else None
+
+    def sistema_ativo(self) -> bool:
+        return True
+
+    def propor(self, vaga: VagaLida, familia: str, idioma: str, slots: object) -> NoReturn:
+        raise ErroDaFerramenta(Falha.MODO_FICTICIO)
