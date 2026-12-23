@@ -115,21 +115,44 @@ proposta:
     - sobre_sem_ancora
     - tecnologia
     - travessao
+  contato:
+    dominio: '(?<![\w.\-@/])(?:www\.(?:[\w\-]{1,63}\.){0,5}[\w\-]{2,63}|(?:[\w\-]{1,63}\.){1,5}(?:com|net|org|io|dev|app|br|ai|tech|info|biz|pt|eu|uk|site|online|xyz|link|page|cloud|store|blog|me|co|invalid|example))(?![\w\-]|\.\w)'
+    legitimos:
+      - '[a-z]{0,3}\d{1,3}(?:\.\d{1,3}){0,2}'
+      - '\w{1,20}@(?:\d+(?:\.\d+)?|k)'
+  explicacoes:
+    contato_no_texto: contato ou link no texto do currículo
   orientacao_padrao: "Reescreva o trecho só com o que está em ler_blocos e siga ler_padroes."
   orientacoes:
     slots_invalidos: "Use o formato_dos_slots de ler_padroes e só ids de bloco, bullet e disciplina que existem em ler_blocos."
     familia_desconhecida: "Use uma das familias de ler_padroes."
     idioma_nao_suportado: "Use um idioma em que ler_blocos traga os textos."
+    contato_no_texto: "Tire o contato ou link do texto. O cabeçalho do pleito já traz o contato do Filipe."
+    travessao: "Troque o travessão por ponto, vírgula ou ponto e vírgula."
+    alfabeto: "Troque os caracteres de outro alfabeto por letras comuns do português ou do inglês."
+    caractere_invisivel: "Digite o trecho de novo, sem caractere invisível nem quebra de linha."
     V1: "Tire símbolos incomuns do texto e envie de novo."
     V2: "Encurte bullets ou use três projetos, para caber em uma página."
     V3: "Encurte a frase que não cabe na linha."
     V4: "Escolha outro projeto ou encurte os textos ao redor."
     V5: "Encurte os textos, para nada ficar um sobre o outro."
+    V8: "Mantenha todas as experiências de ler_blocos, na mesma ordem e com os mesmos ids."
+    V9: "Use pelo menos um bullet de ler_blocos em cada experiência."
     V10: "Cite só tecnologia do inventario de ler_blocos."
     V11: "Tire o número. Só valem números que estão em ler_blocos."
     V12: "Tire o nome da empresa da vaga."
     V13: "Reescreva com base em ler_blocos, sem copiar o anúncio."
+    V14: "Escreva só texto corrido nos campos dos slots, sem título, lista nem negrito."
+    V15: "Use de três a quatro projetos, todos de ler_blocos."
+    V16: "Tire o símbolo especial do texto ou troque por palavra."
     V17: "Escreva texto puro, sem barra invertida nem comando LaTeX."
+    V18: "Encurte bullets ou use três projetos. O tamanho da letra e da margem é do pleito."
+    V19: "Escreva todos os textos no idioma pedido."
+    V20: "Termine cada texto com ponto e separe ideias com ponto e vírgula."
+    V21: "Tire o termo de senioridade ou liderança e use o verbo que está no bullet de ler_blocos."
+    V23: "Tire o elogio. No lugar, use um fato que já está em ler_blocos, ou apague a frase."
+    V24: "Troque a frase do Sobre por uma que cite projeto ou tecnologia de ler_blocos, ou apague a frase."
+    V25: "Encurte o Sobre. O espaço é das experiências e dos projetos de ler_blocos."
 
 mascaras:
   neutro: "[contato removido]"
@@ -182,19 +205,19 @@ erros:
   ferramenta_desconhecida: "Esta ferramenta não existe no pleito."
   vaga_inexistente: "Não achei essa vaga entre as abertas. Use um vaga_id devolvido por listar_vagas."
   curriculo_inexistente: "Esta vaga ainda não tem currículo gerado."
-  vaga_fechada: "Esta vaga não aceita proposta agora, porque já foi aprovada ou encerrada. Nada foi gravado."
+  vaga_fechada: "Esta vaga não aceita proposta agora, porque já foi aprovada ou encerrada. Nada foi gravado. Escolha outra em listar_vagas."
   sistema_desativado: "O pleito está pausado e não aceita proposta. A leitura continua. Só o Filipe pode ligar de novo."
-  limite_da_vaga: "O limite de propostas desta vaga acabou. Pare de tentar e avise o Filipe."
+  limite_da_vaga: "O limite de propostas desta vaga acabou. Pare só nesta vaga e avise o Filipe na conversa. As outras vagas continuam valendo."
   limite_da_rodada: "O limite de propostas desta rodada acabou. Pare de propor e conte ao Filipe o que já ficou pronto."
   compilador_ausente: "O pleito não achou o pdflatex, que gera o PDF. Nada foi gravado. O Filipe precisa conferir a seção do PATH em docs/agentes-mcp.md."
-  modo_ficticio: "No modo fictício nenhuma proposta é conferida nem gravada."
-  conteudo_ausente: "Ainda não há blocos do currículo aprovados. O Filipe precisa rodar make conteudo no pleito."
+  modo_ficticio: "Este é o servidor de teste, que não confere nem grava proposta. Não tente de novo."
+  conteudo_ausente: "Ainda não há blocos do currículo aprovados. Não proponha currículo sem eles e avise o Filipe, que precisa rodar make conteudo no pleito."
   cabecalho_ausente: "Não consegui ler o cabeçalho em dados/conteudo/cabecalho.yaml, usado para esconder o contato. Sem ele, o currículo não sai. O Filipe precisa conferir esse arquivo."
   dados_ilegiveis: "Um arquivo de dados do pleito está ilegível ou fora do formato. O Filipe precisa gerar o conteúdo de novo."
   banco_sem_acesso: "O acesso do agente ao banco está desligado. O Filipe precisa preencher POSTGRES_AGENT_PASSWORD no .env e rodar make migrar."
   banco_indisponivel: "Não consegui ler o banco. O Filipe precisa conferir make banco-status e rodar make migrar."
   resposta_grande: "A resposta passou do tamanho permitido. Peça menos itens."
-  falha_interna: "Não consegui responder agora. O tipo da falha está no registro local do pleito."
+  falha_interna: "Não consegui responder agora. Avise o Filipe e diga o vaga_id, se houver. O tipo da falha está no registro local do pleito."
 
 ferramentas:
   listar_vagas:

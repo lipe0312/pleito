@@ -23,7 +23,8 @@ def _motivo_do_codigo(contexto: Contexto, mascara: Mascara, codigo: str, detalhe
     retorno = contexto.gerador.laco.retorno
     return {
         "codigo": codigo,
-        "explicacao": retorno.regras.get(codigo),
+        "explicacao": retorno.regras.get(codigo)
+        or contexto.config.proposta.explicacoes.get(codigo),
         "detalhe": mascara.nao_confiavel(detalhe, retorno.trecho_max_chars),
         "trecho": None,
         "o_que_falta": _orientacao(contexto, codigo),

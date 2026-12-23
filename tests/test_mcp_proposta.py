@@ -3,11 +3,19 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
 from copy import deepcopy
 
 import psycopg
 import pytest
-from apoio_laco import com_numero_inventado, com_quatro_projetos, compilador_falso, validos
+from apoio_laco import (
+    BLOCOS,
+    INVENTARIO,
+    com_numero_inventado,
+    com_quatro_projetos,
+    compilador_falso,
+    validos,
+)
 from apoio_mcp_proposta import (
     VAGA_ID,
     BancoDoAgente,
@@ -26,11 +34,16 @@ from src.avaliacao.conjunto import carregar_entradas, conteudo_ficticio
 from src.avaliacao.execucao import termos_proibidos
 from src.avaliacao.referencia import resposta_de_referencia
 from src.config import RAIZ
+from src.conteudo.modelo import Blocos
 from src.gerador.compilar import CompilacaoFalhou, MotorAusente, compilar
 from src.gerador.configuracao import configuracao_gerador
+from src.gerador.retorno import codigo_da_violacao
 from src.mcp_pleito import fonte_real
 from src.mcp_pleito.configuracao import configuracao_agente
+from src.mcp_pleito.contato import DetectorDeContato
 from src.mcp_pleito.privacidade import trecho_dos_slots
+from src.validador.configuracao import configuracao_validador
+from src.validador.resultado import REGRAS_DE_SEGURANCA, Nivel, Regra, Violacao
 from tests.apoio_mcp import falhar, responder
 
 PROPOR = "propor_curriculo"
@@ -80,6 +93,13 @@ def _no_sobre(texto: str, slots: dict | None = None) -> dict:
     novos = deepcopy(slots) if slots else validos()
     novos["sobre"]["texto"] = f"{novos['sobre']['texto']} {texto}"
     return novos
+
+
+def _blocos_com_sobre(texto: str) -> Blocos:
+    bruto = BLOCOS.model_dump(mode="json")
+    sobre = next(b for b in bruto["blocos"] if b["id"] == "sobre")
+    sobre["redacao"] = {i: f"{redacao} {texto}" for i, redacao in sobre["redacao"].items()}
+    return Blocos.model_validate(bruto)
 
 
 def _codigos(resposta: dict) -> set[str]:
@@ -160,6 +180,34 @@ def test_mudanca_durante_a_compilacao_impede_a_gravacao(
     atendente = atendente_real(monkeypatch, pasta, banco, compilador)
     assert falhar(atendente, PROPOR, pedido_de_proposta())["erro"] == erro
     assert len(compilador.chamadas) == 1
+    assert banco.versoes == []
+    assert not (pasta / "vagas" / str(VAGA_ID)).exists()
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor", "erro"),
+    [("estado", "aprovada", "vaga_fechada"), ("ligado", False, "sistema_desativado")],
+)
+def test_mudanca_durante_a_espera_da_trava_impede_a_gravacao(
+    monkeypatch, pasta, banco, campo, valor, erro
+):
+    falso = compilador_falso()
+
+    def compilar_com_a_vaga_ocupada(tex, destino, config):
+        banco.trava.acquire()
+        return falso(tex, destino, config)
+
+    atendente = atendente_real(monkeypatch, pasta, banco, compilar_com_a_vaga_ocupada)
+    saidas = []
+    fio = threading.Thread(
+        target=lambda: saidas.append(atendente.atender(PROPOR, pedido_de_proposta())), daemon=True
+    )
+    fio.start()
+    assert banco.esperando.wait(10)
+    setattr(banco, campo, valor)
+    banco.trava.release()
+    fio.join(10)
+    assert json.loads(saidas[0].texto).get("erro") == erro
     assert banco.versoes == []
     assert not (pasta / "vagas" / str(VAGA_ID)).exists()
 
@@ -281,6 +329,179 @@ def test_projeto_e_experiencia_fora_dos_blocos_sao_recusados_antes_do_pdf(
     assert compilador.chamadas == [] and banco.versoes == []
 
 
+def _bloqueiam_pelo_texto_do_agente() -> set[Regra]:
+    fixas_no_template = {Regra.PREAMBULO, Regra.CABECALHO}
+    niveis = configuracao_validador().niveis
+    return {
+        regra for regra in Regra if regra in REGRAS_DE_SEGURANCA or niveis[regra] is Nivel.BLOQUEIA
+    } - fixas_no_template
+
+
+def test_toda_regra_que_bloqueia_pelo_texto_do_agente_tem_orientacao_propria():
+    regras = _bloqueiam_pelo_texto_do_agente()
+    assert {Regra.SENIORIDADE, Regra.AUTOELOGIO, Regra.TRAVESSAO} <= regras
+    com_as_pedidas = regras | {Regra.SOBRE_SEM_ANCORA, Regra.PROPORCAO}
+    codigos = {codigo_da_violacao(Violacao(regra, "")) for regra in com_as_pedidas}
+    assert codigos - set(configuracao_agente().proposta.orientacoes) == set()
+
+
+def test_nenhuma_orientacao_convida_a_inventar():
+    orientacoes = configuracao_agente().proposta.orientacoes
+    convite = re.compile(r"\b(?:acrescente|adicione|invente|aumente|inclua)\b", re.IGNORECASE)
+    assert not [codigo for codigo, texto in orientacoes.items() if convite.search(texto)]
+    pedem_troca = ("V8", "V9", "V10", "V11", "V13", "V15", "V21", "V23", "V24", "V25")
+    assert not [codigo for codigo in pedem_troca if "ler_blocos" not in orientacoes[codigo]]
+
+
+@pytest.mark.parametrize(
+    ("texto", "codigo"),
+    [
+        ("Liderei a entrega.", "V21"),
+        ("Sou muito dedicado.", "V23"),
+        ("Construí uma API \u2014 em Python.", "travessao"),
+    ],
+)
+def test_recusa_de_estilo_traz_a_orientacao_da_regra(monkeypatch, pasta, banco, texto, codigo):
+    atendente = atendente_real(monkeypatch, pasta, banco)
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(_no_sobre(texto)))
+    motivo = next(m for m in resposta["motivos"] if m["codigo"] == codigo)
+    assert motivo["o_que_falta"] == configuracao_agente().proposta.orientacoes[codigo]
+
+
+CONTATOS = [
+    "pessoa@exemplo.invalid",
+    "pessoa\uff20exemplo.invalid",
+    "pessoa (arroba) exemplo.com",
+    "pessoa%40exemplo.com",
+    "https://exemplo.invalid/pagina",
+    "www.exemplo.invalid",
+    "exemplo.invalid/pagina",
+    "pessoa-exemplo.com.br",
+    "pessoaexemplo.dev",
+    "pessoaexemplo.me",
+    "exemplo.museum/pagina",
+    "github.\u200bcom/pessoa-exemplo",
+    "(71) 98\u200b888-77\u200b77",
+    "github.com/pessoa-exemplo",
+    "linkedin.com/in/pessoa-exemplo",
+    "t.me/pessoa",
+    "(71) 98888-7777",
+    "+55 71 98888-7777",
+    "71988887777",
+]
+
+
+@pytest.mark.parametrize("onde", ["sobre", "experiencias", "projetos"])
+@pytest.mark.parametrize("contato", CONTATOS)
+def test_contato_ou_link_no_texto_e_recusado_antes_do_pdf(monkeypatch, pasta, banco, contato, onde):
+    slots = validos()
+    alvo = slots["sobre"] if onde == "sobre" else slots[onde][0]["bullets"][0]
+    alvo["texto"] += f" Fale com {contato} hoje."
+    compilador = compilador_falso()
+    atendente = atendente_real(monkeypatch, pasta, banco, compilador)
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(slots))
+    assert resposta["situacao"] == "recusada"
+    [motivo] = resposta["motivos"]
+    assert motivo["codigo"] == "contato_no_texto"
+    assert motivo["explicacao"]
+    assert onde in motivo["detalhe"]
+    assert motivo["o_que_falta"] == (
+        "Tire o contato ou link do texto. O cabeçalho do pleito já traz o contato do Filipe."
+    )
+    saida = json.dumps(resposta, ensure_ascii=False)
+    for pedaco in (contato, "pessoa", "98888", "exemplo.", "Fale com"):
+        assert pedaco not in saida
+    assert compilador.chamadas == [] and banco.versoes == []
+    assert not (pasta / "vagas").exists()
+
+
+def test_proposta_com_contato_gasta_uma_tentativa(monkeypatch, pasta, banco):
+    atendente = atendente_real(
+        monkeypatch, pasta, banco, config=regras_trocadas(tentativas_por_vaga=1)
+    )
+    slots = _no_sobre("Fale com pessoa@exemplo.invalid.")
+    assert responder(atendente, PROPOR, pedido_de_proposta(slots))["tentativas_restantes"] == 0
+    assert falhar(atendente, PROPOR, pedido_de_proposta())["erro"] == "limite_da_vaga"
+
+
+LEGITIMOS = [
+    "Node.js",
+    "ASP.NET",
+    "Node.js/ASP.NET",
+    "CI/CD",
+    "TCP/IP",
+    "24/7",
+    "2.5",
+    "2.50/3.00",
+    "v1.10/v1.11",
+    "1.000.000",
+    "2020-2024",
+    "mAP@50",
+    "mAP@0.5",
+    "main.py",
+    "Loja.com",
+]
+
+
+def _conteudo_com_termos():
+    texto = f"Entreguei com {', '.join(LEGITIMOS)}."
+    bruto = BLOCOS.model_dump(mode="json")
+    gama = next(b for b in bruto["blocos"] if b["id"] == "proj_gama")
+    gama["bullets"][0]["redacao"] = {"pt": texto, "en": texto}
+    extras = [
+        INVENTARIO.techs[0].model_copy(update={"tech": tech}) for tech in ("Node.js", "ASP.NET")
+    ]
+    inventario = INVENTARIO.model_copy(update={"techs": [*INVENTARIO.techs, *extras]})
+    slots = validos()
+    projeto = next(p for p in slots["projetos"] if p["bloco"] == "proj_gama")
+    projeto["bullets"][0] |= {"texto": texto, "techs": ["Node.js", "ASP.NET"]}
+    return Blocos.model_validate(bruto), inventario, slots
+
+
+def test_termo_legitimo_dos_blocos_nao_e_confundido_com_contato(monkeypatch, tmp_path, banco):
+    blocos, inventario, slots = _conteudo_com_termos()
+    gravar_conteudo(tmp_path, blocos, inventario)
+    atendente = atendente_real(monkeypatch, tmp_path, banco)
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(slots))
+    assert resposta["situacao"] == "aceita", resposta
+
+
+def _com_contato(texto: str) -> bool:
+    config = configuracao_agente()
+    detector = DetectorDeContato(config, configuracao_validador(), BLOCOS, INVENTARIO)
+    slots = {"sobre": {"texto": texto, "techs": []}}
+    return detector.slots_com_contato(slots, configuracao_gerador()) == ("sobre",)
+
+
+def test_nenhuma_tecnologia_conhecida_e_confundida_com_contato():
+    validador = configuracao_validador()
+    nomes = [*validador.tecnologias_conhecidas, *validador.dicionario_tecnologias]
+    assert "ASP.NET" in nomes and "Node.js" in nomes
+    pares = [f"{a}/{b}" for a, b in zip(nomes, nomes[1:], strict=False)]
+    assert [texto for texto in [*nomes, *pares] if _com_contato(f"Uso {texto}.")] == []
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "disponibilidade de 99.9%",
+        "PostgreSQL 15.4/16.1",
+        "e/ou",
+        "de 1.200 a 3.500 pedidos por dia",
+    ],
+)
+def test_numero_e_barra_comuns_nao_sao_contato(texto):
+    assert not _com_contato(f"Entreguei {texto}.")
+
+
+@pytest.mark.parametrize("contato", ["https://exemplo.invalid/a", "github.com/pessoa", "a@b.com"])
+def test_contato_escrito_nos_blocos_tambem_e_recusado(monkeypatch, tmp_path, banco, contato):
+    gravar_conteudo(tmp_path, _blocos_com_sobre(f"Veja {contato} agora."))
+    atendente = atendente_real(monkeypatch, tmp_path, banco)
+    slots = _no_sobre(f"Veja {contato} agora.")
+    assert _codigos(responder(atendente, PROPOR, pedido_de_proposta(slots))) == {"contato_no_texto"}
+
+
 def test_todo_codigo_barato_tem_orientacao_propria():
     orientacoes = configuracao_agente().proposta.orientacoes
     assert {"slots_invalidos", "familia_desconhecida", "idioma_nao_suportado"} <= set(orientacoes)
@@ -317,10 +538,12 @@ def test_repetir_a_proposta_devolve_a_mesma_versao_e_diz_isso(monkeypatch, pasta
     assert len(banco.versoes) == 1
 
 
-def test_diff_aceito_passa_pela_mascara_de_contato(monkeypatch, pasta, banco):
-    texto = "Escreva para pessoa@exemplo.invalid ou veja github.com/pessoa-ficticia."
-    atendente = atendente_real(monkeypatch, pasta, banco)
-    resposta = responder(atendente, PROPOR, pedido_de_proposta(_no_sobre(texto)))
+def test_diff_aceito_passa_pela_mascara_de_contato(monkeypatch, tmp_path, banco):
+    contato = "Escreva para pessoa@exemplo.invalid ou veja github.com/pessoa-ficticia."
+    blocos = _blocos_com_sobre(contato)
+    gravar_conteudo(tmp_path, blocos)
+    atendente = atendente_real(monkeypatch, tmp_path, banco)
+    resposta = responder(atendente, PROPOR, pedido_de_proposta())
     assert resposta["situacao"] == "aceita"
     saida = json.dumps(resposta, ensure_ascii=False)
     assert configuracao_agente().mascaras.neutro in saida

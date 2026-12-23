@@ -68,6 +68,8 @@ class ConexaoDoAgente(ConexaoFalsa):
     def execute(self, comando: str, parametros: object = ()) -> None:
         if "INSERT" in comando and self.banco.erro_no_insert is not None:
             raise self.banco.erro_no_insert
+        if "pg_advisory_lock" in comando and self.travada:
+            return
         if "flag_sistema" in comando:
             self.banco.comandos.append(comando)
             self.linha = (self.banco.ligado,)

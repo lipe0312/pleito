@@ -82,13 +82,52 @@ def test_devolver_tira_so_a_propria_tentativa(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "conteudo", ["{", '{"a": 1}', '[{"vaga_id": 1}]', '[{"vaga_id": 1, "em": "2026-12-23"}]', "[1]"]
+    "conteudo",
+    [
+        "{",
+        "{}",
+        '""',
+        "null",
+        '{"a": 1}',
+        '[{"vaga_id": 1}]',
+        '[{"vaga_id": 1, "em": "2026-12-23"}]',
+        "[1]",
+    ],
 )
 def test_contagem_ilegivel_recusa_em_vez_de_zerar(tmp_path, conteudo):
     cota = Cota(tmp_path, REGRAS, Relogio())
     cota.reservar(1)
     (tmp_path / REGRAS.pasta / REGRAS.arquivo).write_text(conteudo, encoding="utf-8")
     assert _falha(cota, 1) is Falha.DADOS_ILEGIVEIS
+
+
+def _gravar_tentativas(pasta, *momentos: str) -> None:
+    destino = pasta / REGRAS.pasta
+    destino.mkdir()
+    dados = [{"vaga_id": 1, "em": em} for em in momentos]
+    (destino / REGRAS.arquivo).write_text(json.dumps(dados), encoding="utf-8")
+
+
+FUTURAS = ["9999-12-31T23:59:59+00:00", (INICIO + timedelta(days=1)).isoformat()]
+
+
+@pytest.mark.parametrize("futura", FUTURAS)
+def test_data_no_futuro_conta_como_tentativa_feita_agora(tmp_path, futura):
+    _gravar_tentativas(tmp_path, futura)
+    cota = Cota(tmp_path, REGRAS, Relogio())
+    assert cota.reservar(1).restantes == 0
+    assert _falha(cota, 1) is Falha.LIMITE_DA_VAGA
+
+
+@pytest.mark.parametrize("futura", FUTURAS)
+def test_data_no_futuro_nao_trava_a_vaga_para_sempre(tmp_path, futura):
+    _gravar_tentativas(tmp_path, futura, futura)
+    relogio = Relogio()
+    assert _falha(Cota(tmp_path, REGRAS, relogio), 1) is Falha.LIMITE_DA_VAGA
+    relogio.agora = INICIO + timedelta(days=7) - timedelta(seconds=1)
+    assert _falha(Cota(tmp_path, REGRAS, relogio), 1) is Falha.LIMITE_DA_VAGA
+    relogio.agora = INICIO + timedelta(days=7)
+    assert Cota(tmp_path, REGRAS, relogio).reservar(1).restantes == 1
 
 
 def test_pedidos_ao_mesmo_tempo_nao_passam_do_limite(tmp_path):

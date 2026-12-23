@@ -93,6 +93,24 @@ O registro de cada chamada vai para o stderr, que o Claude guarda em `~/Library/
 o nome da ferramenta e o tipo da falha, nunca texto de vaga nem dado pessoal. O stdout é só do
 protocolo.
 
+## Quando o servidor não responde
+
+O agente mostra o código do erro. Confira nesta ordem, na pasta do pleito:
+
+1. `conteudo_ausente`: faltam os blocos do currículo. Rode `make conteudo`, com `PLEITO_GUIA` no `.env`
+   apontando para o guia.
+2. `banco_sem_acesso`: falta a senha do agente. Preencha `POSTGRES_AGENT_PASSWORD` no `.env` e rode
+   `make migrar`.
+3. `banco_indisponivel`: o banco está parado ou desatualizado. Rode `make banco-status`; se estiver
+   parado, `make banco`; depois, `make migrar`.
+4. `cabecalho_ausente`: falta o arquivo com seu nome e contato, ou ele está fora do formato. Confira com
+   `ls dados/conteudo/cabecalho.yaml`. Não há comando que o crie: o formato está em
+   `tests/fixtures/travado_ficticio.yaml`.
+5. `compilador_ausente`: o servidor não achou o LaTeX. Rode `which pdflatex` no Terminal e ponha a pasta
+   que aparecer no `PATH` do passo 4 de "Ligar no Claude do Mac".
+
+Depois de mudar qualquer um deles, feche o Claude por completo e abra de novo.
+
 ## Regras das ferramentas de leitura
 
 - **Transporte.** Só stdio, sem porta de rede. O banco é lido pelo componente `agente`, em transação
@@ -184,15 +202,19 @@ A base é o currículo que o pleito monta sem IA para a família, sem olhar a va
   pendência do limite. O nome do agente, o modelo e a versão do contrato vêm de `proposta` em
   `config/agente.yaml`; campo a mais no pedido é recusado. A validação gravada é a do pleito.
 - **Quais vagas.** As mesmas que `ler_vaga` mostra, menos a aprovada. O estado e `sistema_ativo` são
-  conferidos na entrada e de novo logo antes de gravar. Se a aprovação chegar entre um e outro, o banco
+  conferidos na entrada e de novo antes de gravar, já com a trava da vaga na mão. Se a aprovação chegar entre um e outro, o banco
   recusa, e a resposta é `vaga_fechada`.
 - **Limites.** `tentativas_por_vaga` (5 em `janela_da_vaga_dias`, 7) e `propostas_por_rodada` (15 em
   `rodada_horas`, 12), reservados antes de compilar. Aceita, recusada e repetida contam; só a falta do
   `pdflatex` devolve a tentativa. A contagem fica em `dados/agente/propostas.json`, vale entre processos
-  e não zera quando o servidor reinicia. Arquivo ilegível recusa em vez de zerar.
-- **Pendência.** Acima do limite da vaga, o servidor pede ao banco uma pendência
-  (`abrir_pendencia_do_agente`). Enquanto a migration dessa função não existir, a recusa continua
-  valendo, a pendência não é aberta e o log registra `pendencia_nao_aberta`.
+  e não zera quando o servidor reinicia. Arquivo ilegível recusa em vez de zerar, e data no
+  futuro conta como tentativa feita agora.
+- **Pendência.** Acima do limite da vaga, o servidor pede ao banco uma pendência para o Filipe, pela
+  função `abrir_pendencia_do_agente`. A recusa vale mesmo que esse pedido falhe.
+- **Contato e link.** Email, telefone, perfil e endereço de site em qualquer slot são recusados antes de
+  gerar o PDF, com o código `contato_no_texto` e o nome do slot, sem repetir o que foi escrito. Nome de
+  tecnologia (Node.js, ASP.NET), número com ponto e termo parecido com domínio que já esteja em
+  `ler_blocos` passam.
 - **O que a conferência não pega.** Frase livre sem tecnologia, número, empresa ou termo de senioridade
   da config passa pelo validador. Ela aparece no diff, e a versão só vale depois da sua aprovação.
 - **Modo fictício.** `mcp-ficticio` mostra a ferramenta, mas não confere nem grava proposta.

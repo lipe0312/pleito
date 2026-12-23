@@ -9,6 +9,7 @@ import pytest
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from src.db.versao_curriculo import travar_versoes_da_vaga
 from src.mcp_pleito.configuracao import configuracao_agente, fontes_escondidas
 from src.mcp_pleito.consultas import (
     consultar_sistema_ativo,
@@ -275,6 +276,19 @@ def test_agente_le_se_o_sistema_esta_ativo(transacao, ligada):
         cursor.execute("SET LOCAL ROLE pleito_agente")
         assert consultar_sistema_ativo(transacao) is ligada
         cursor.execute("RESET ROLE")
+
+
+def test_agente_pega_a_trava_da_vaga_duas_vezes_na_mesma_sessao(transacao):
+    vaga_id = _vaga(transacao)
+    try:
+        with transacao.transaction(), transacao.cursor() as cursor:
+            cursor.execute("SET LOCAL ROLE pleito_agente")
+            cursor.execute("SET LOCAL lock_timeout = '2s'")
+            travar_versoes_da_vaga(transacao, vaga_id)
+            travar_versoes_da_vaga(transacao, vaga_id)
+            cursor.execute("RESET ROLE")
+    finally:
+        como(transacao, None, "SELECT pg_advisory_unlock_all()")
 
 
 def _pedir_como_agente(conexao, vaga_id: int) -> None:

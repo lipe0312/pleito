@@ -11,7 +11,7 @@ import psycopg
 
 from src.config import ambiente, carregar
 from src.db.conexao import ConfiguracaoBancoInvalida, conectar
-from src.db.versao_curriculo import Origem
+from src.db.versao_curriculo import Origem, travar_versoes_da_vaga
 from src.gerador.avaliador import Compilador, PedidoDeGeracao
 from src.gerador.compilar import MotorAusente, compilar
 from src.gerador.registro import pasta_da_tentativa, violacoes_em_json
@@ -31,6 +31,7 @@ from src.mcp_pleito.consultas import (
     consultar_vagas,
     pedir_pendencia,
 )
+from src.mcp_pleito.contato import CONTATO_NO_TEXTO, DetectorDeContato
 from src.mcp_pleito.cota import Cota, Reserva
 from src.mcp_pleito.erros import ErroDaFerramenta, Falha
 from src.mcp_pleito.fonte import (
@@ -41,6 +42,7 @@ from src.mcp_pleito.fonte import (
     VersaoProposta,
 )
 from src.padroes.configuracao import configuracao_padroes
+from src.validador.configuracao import configuracao_validador
 from src.validador.resultado import Resultado
 
 T = TypeVar("T")
@@ -68,6 +70,7 @@ class FonteReal(ArquivosDoPleito):
         self._escondidas = fontes_escondidas(config)
         self._fuso = ZoneInfo(carregar("painel")["fuso"])
         self._proposta = config.proposta
+        self._config = config
         self._cota = Cota(self._dados, config.proposta)
         self._compilador = compilador
 
@@ -118,6 +121,7 @@ class FonteReal(ArquivosDoPleito):
     def _abrir_para_gravar(self, vaga_id: int) -> psycopg.Connection:
         conexao = conectar(self._componente)
         try:
+            travar_versoes_da_vaga(conexao, vaga_id)
             self._exigir_que_aceite_proposta(conexao, vaga_id)
             conexao.rollback()
         except BaseException:
@@ -188,6 +192,22 @@ class FonteReal(ArquivosDoPleito):
         except psycopg.Error as erro:
             raise ErroDaFerramenta(_falha_do_banco(erro)) from None
 
+    def _recusa_por_contato(
+        self, pedido: PedidoDeGeracao, slots: object, reserva: Reserva
+    ) -> PropostaNegada | None:
+        detector = DetectorDeContato(
+            self._config, configuracao_validador(), pedido.blocos, pedido.inventario
+        )
+        nomes = detector.slots_com_contato(slots, self._gerador)
+        if not nomes:
+            return None
+        return PropostaNegada(
+            codigos=(CONTATO_NO_TEXTO,),
+            detalhe=", ".join(nomes),
+            violacoes=[],
+            tentativas_restantes=reserva.restantes,
+        )
+
     def _gravados(self, vaga_id: int, tentativa: int) -> tuple[dict, float | None]:
         nomes = self._gerador.laco.arquivos
         pasta = pasta_da_tentativa(self._pasta_da_vaga(vaga_id), tentativa, self._gerador)
@@ -203,6 +223,9 @@ class FonteReal(ArquivosDoPleito):
         pedido = self.pedido(vaga, familia, idioma)
         base = self._base(pedido)
         reserva = self._reservar(vaga.id)
+        com_contato = self._recusa_por_contato(pedido, slots, reserva)
+        if com_contato is not None:
+            return com_contato
         resultado = self._pelo_servico(pedido, vaga.id, slots, reserva)
         if isinstance(resultado, PropostaRecusada):
             return PropostaNegada(

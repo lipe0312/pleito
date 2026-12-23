@@ -60,7 +60,10 @@ class Cota:
         if not caminho.exists():
             return []
         try:
-            return [_tentativa(bruta) for bruta in json.loads(caminho.read_text(encoding="utf-8"))]
+            brutas = json.loads(caminho.read_text(encoding="utf-8"))
+            if not isinstance(brutas, list):
+                raise ValueError("contagem fora do formato")
+            return [_tentativa(bruta) for bruta in brutas]
         except (OSError, ValueError, KeyError, TypeError):
             raise ErroDaFerramenta(Falha.DADOS_ILEGIVEIS) from None
 
@@ -75,7 +78,11 @@ class Cota:
         with self._travada():
             agora = self._agora()
             desde = agora - max(self._da_vaga, self._da_rodada)
-            tentativas = [t for t in self._ler() if t.em > desde]
+            lidas = self._ler()
+            sem_futuro = [Tentativa(t.vaga_id, min(t.em, agora)) for t in lidas]
+            if sem_futuro != lidas:
+                self._gravar(sem_futuro)
+            tentativas = [t for t in sem_futuro if t.em > desde]
             da_vaga = [
                 t for t in tentativas if t.vaga_id == vaga_id and t.em > agora - self._da_vaga
             ]

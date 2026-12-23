@@ -297,6 +297,37 @@ def test_toda_falha_tem_mensagem_curta():
     assert "make migrar" in erros[Falha.BANCO_SEM_ACESSO]
 
 
+@pytest.mark.parametrize(
+    ("falha", "passos"),
+    [
+        (Falha.VAGA_FECHADA, ["Escolha outra em listar_vagas"]),
+        (Falha.LIMITE_DA_VAGA, ["só nesta vaga", "avise o Filipe na conversa"]),
+        (Falha.CONTEUDO_AUSENTE, ["Não proponha", "avise o Filipe", "make conteudo"]),
+        (Falha.MODO_FICTICIO, ["servidor de teste", "Não tente de novo"]),
+        (Falha.FALHA_INTERNA, ["Avise o Filipe", "vaga_id"]),
+    ],
+)
+def test_mensagem_de_falha_diz_o_proximo_passo(falha, passos):
+    mensagem = configuracao_agente().erros[falha]
+    assert [passo for passo in passos if passo not in mensagem] == []
+
+
+def test_guia_de_conferencia_segue_a_ordem_e_so_cita_comando_que_existe():
+    raiz = Path(__file__).resolve().parents[1]
+    texto = (raiz / "docs/agentes-mcp.md").read_text(encoding="utf-8")
+    secao = texto.split("## Quando o servidor não responde\n")[1].split("\n## ")[0]
+    assert re.findall(r"^(\d)\. `(\w+)`", secao, re.MULTILINE) == [
+        ("1", "conteudo_ausente"),
+        ("2", "banco_sem_acesso"),
+        ("3", "banco_indisponivel"),
+        ("4", "cabecalho_ausente"),
+        ("5", "compilador_ausente"),
+    ]
+    alvos = set(re.findall(r"^([\w-]+):", (raiz / "Makefile").read_text("utf-8"), re.MULTILINE))
+    citados = set(re.findall(r"`make ([\w-]+)", secao))
+    assert {"conteudo", "migrar", "banco", "banco-status"} <= citados <= alvos
+
+
 def test_config_recusa_falha_sem_mensagem_e_componente_diferente():
     bruto = carregar("agente")
     sem_mensagem = {**bruto, "erros": {"entrada_invalida": "x"}}

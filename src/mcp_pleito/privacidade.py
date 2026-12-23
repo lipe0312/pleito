@@ -30,15 +30,27 @@ class LinkConferido(str):
     __slots__ = ()
 
 
-def _textos(valor: object) -> Iterator[str]:
+def textos_de(valor: object) -> Iterator[str]:
     if isinstance(valor, str):
         yield valor
     elif isinstance(valor, dict):
         for filho in valor.values():
-            yield from _textos(filho)
+            yield from textos_de(filho)
     elif isinstance(valor, list):
         for filho in valor:
-            yield from _textos(filho)
+            yield from textos_de(filho)
+
+
+def texto_visivel(texto: str, invisiveis: re.Pattern[str]) -> str:
+    normalizado = invisiveis.sub("", unicodedata.normalize("NFKC", texto))
+    saida = []
+    for caractere in normalizado:
+        categoria = unicodedata.category(caractere)
+        if caractere == QUEBRA_DE_LINHA or not categoria.startswith("C"):
+            saida.append(caractere)
+        elif categoria != "Cf":
+            saida.append(" ")
+    return "".join(saida)
 
 
 def _forma(palavra: str) -> str:
@@ -46,7 +58,7 @@ def _forma(palavra: str) -> str:
 
 
 def trecho_dos_slots(trecho: str, slots: object) -> str:
-    conhecidas = {_forma(palavra) for texto in _textos(slots) for palavra in texto.split()} - {""}
+    conhecidas = {_forma(palavra) for texto in textos_de(slots) for palavra in texto.split()} - {""}
     palavras = trecho.split()
     proprias = [i for i, palavra in enumerate(palavras) if _forma(palavra) in conhecidas]
     return " ".join(palavras[proprias[0] : proprias[-1] + 1]) if proprias else ""
@@ -164,15 +176,7 @@ class Mascara:
         self.cortou = False
 
     def _visivel(self, texto: str) -> str:
-        normalizado = self._invisiveis.sub("", unicodedata.normalize("NFKC", texto))
-        saida = []
-        for caractere in normalizado:
-            categoria = unicodedata.category(caractere)
-            if caractere == QUEBRA_DE_LINHA or not categoria.startswith("C"):
-                saida.append(caractere)
-            elif categoria != "Cf":
-                saida.append(" ")
-        return "".join(saida)
+        return texto_visivel(texto, self._invisiveis)
 
     def _decodificacoes(
         self, texto: str, decodificar: Callable[[str], str]

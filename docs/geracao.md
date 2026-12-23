@@ -163,8 +163,10 @@ Códigos de recusa: os do validador (`V1` a `V25`, ou o nome da regra sem códig
 
 A ferramenta `propor_curriculo` do servidor MCP chama `propor_versao` com a conexão do componente
 `agente`. Vaga, blocos, inventário e cabeçalho são carregados pelo servidor; do agente vêm só família,
-idioma e slots. O `abrir` do `BancoDaVaga` confere `sistema_ativo` e o estado da vaga a cada conexão,
-então a conferência se repete depois da compilação, antes de gravar. A resposta traz o diff contra
+idioma e slots. O `abrir` do `BancoDaVaga` pega a trava da vaga e só então confere
+`sistema_ativo` e o estado dela, a cada conexão; por isso a conferência se repete depois da compilação e
+da espera pela trava, antes da transação que grava. Contato ou link em slot é recusado antes de chamar o
+serviço (`src/mcp_pleito/contato.py`). A resposta traz o diff contra
 `slots_sem_ia` da família, sem o texto da vaga. Limites, respostas e o que a conferência não pega estão
 em `docs/agentes-mcp.md`.
 

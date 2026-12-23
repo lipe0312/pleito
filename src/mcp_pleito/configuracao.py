@@ -79,6 +79,11 @@ class Curriculo(Estrito):
     regras_com_trecho: list[Regra]
 
 
+class ContatoNaProposta(Estrito):
+    dominio: re.Pattern[str]
+    legitimos: Padroes
+
+
 class RegrasDaProposta(Estrito):
     agente: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{1,39}$")]
     modelo: Texto
@@ -92,6 +97,8 @@ class RegrasDaProposta(Estrito):
     arquivo: NomeDeArquivo
     trava: NomeDeArquivo
     regras_com_trecho: list[Regra]
+    contato: ContatoNaProposta
+    explicacoes: dict[Texto, Texto]
     orientacao_padrao: Texto
     orientacoes: dict[Texto, Texto]
 
