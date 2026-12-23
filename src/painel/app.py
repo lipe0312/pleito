@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from src.calendar.agenda import Agenda
 from src.config import carregar
 from src.db.conexao import ConfiguracaoBancoInvalida
 from src.painel.conteudo import DecisaoRecusada, RepositorioArquivosConteudo, RepositorioConteudo
@@ -20,6 +21,7 @@ from src.painel.repositorio import RepositorioBanco, RepositorioFicticio, Reposi
 from src.painel.seguranca import ProtecaoPainel, gerar_token
 from src.painel.telas import Contexto, pagina_candidaturas, pagina_erro, pagina_hoje
 from src.painel.telas_curriculos import pagina_curriculo, pagina_curriculos
+from src.painel.telas_entrevista import registrar_entrevistas
 from src.painel.telas_projetos import (
     item_decidido,
     item_sugestao,
@@ -55,6 +57,7 @@ def criar_app(
     relogio: Callable[[], datetime] | None = None,
     curriculos: RepositorioCurriculos | None = None,
     conteudo: RepositorioConteudo | None = None,
+    agenda: Agenda | None = None,
 ) -> FastAPI:
     configuracao = carregar("painel")
     token = gerar_token(configuracao["token_bytes"])
@@ -197,6 +200,10 @@ def criar_app(
             "rejeitada",
             motivo,
         )
+
+    if agenda is None:
+        agenda = Agenda.ficticia() if ficticio else Agenda.do_banco()
+    registrar_entrevistas(aplicacao, agenda, contexto)
 
     aplicacao.add_middleware(ProtecaoPainel, token=token)
     return aplicacao

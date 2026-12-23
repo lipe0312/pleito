@@ -225,3 +225,61 @@ descartes:
   pais_fora_do_escopo: 12
   pre_nota_abaixo_do_minimo: 7
   duplicata: 3
+entrevistas:
+  - id: 301
+    vaga_id: 10
+    vaga: "Estagio em Engenharia de Software"
+    empresa: "Empresa Exemplo"
+    dominio: "empresa-exemplo.example"
+    autenticado: true
+    fila: null
+    entrevista: {dias_a_frente: 6, hora: "14:00", hora_fim: "14:45", fuso: America/Sao_Paulo, fuso_presumido: false}
+  - id: 302
+    vaga_id: 11
+    vaga: "Desenvolvedor Backend Junior"
+    empresa: "Oficina de Codigo"
+    dominio: "oficina-codigo.example"
+    autenticado: true
+    fila: null
+    entrevista: {dias_a_frente: 8, hora: "10:30", fuso: America/Sao_Paulo, fuso_presumido: true}
+  - id: 303
+    vaga_id: 12
+    email_mais_novo: true
+    vaga: "Dados Junior"
+    empresa: "Casa de Dados"
+    dominio: "casa-de-dados.example"
+    autenticado: true
+    fila: null
+    entrevista: {dias_a_frente: 9, hora: "13:00", fuso: America/New_York, fuso_presumido: false}
+  - id: 304
+    vaga_id: 13
+    vaga: "<script>alert('vaga')</script> www.golpe.example"
+    empresa: "<img src=x onerror=alert(1)>"
+    dominio: "talentos-exemplo.example"
+    autenticado: true
+    fila: null
+    entrevista: {dias_a_frente: 10, hora: "09:00", fuso: America/Sao_Paulo, fuso_presumido: true}
+  - id: 305
+    vaga_id: 14
+    vaga: "Analista de Dados Estagio"
+    empresa: "Casa de Dados"
+    dominio: "casa-de-dados.example"
+    autenticado: true
+    fila: null
+    entrevista: null
+  - id: 306
+    vaga_id: 15
+    vaga: "Estagio em Backend"
+    empresa: "Oficina de Codigo"
+    dominio: "oficina-codigo.example"
+    autenticado: true
+    fila: null
+    entrevista: {dias_a_frente: -1, hora: "15:00", fuso: America/Sao_Paulo, fuso_presumido: false}
+  - id: 307
+    vaga_id: null
+    vaga: null
+    empresa: null
+    dominio: "recrutamento-falso.example"
+    autenticado: false
+    fila: classificar
+    entrevista: null

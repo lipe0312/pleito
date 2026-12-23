@@ -184,6 +184,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
 - [x] F1.8, painel recusa Host fora de `config/painel.yaml` (DNS rebinding), põe CSP estrita e
   cabeçalhos de segurança em toda resposta, exige token CSRF por header em toda ação que escreve,
   recusa websocket e escapa texto externo (ADR 0023)
+- [x] F8.1, tela `/entrevistas` e `src/calendar/`: evento na agenda própria com um clique, só para
+  entrevista autenticada, fora de fila e com data extraída por regra (`src/email/entrevista.py`); token
+  próprio `calendar.events`, trava no cliente HTTP, sem convidado; simulação até o M12 (`docs/fluxos.md`, U2)
 - [x] F1.9, `make gmail-organizar` grava um `evento_email` por mensagem relevante antes de
   rotular e arquivar (`src/email/registro.py`, `vinculo.py`): transação única por rodada, cursor só
   avança depois do commit, banco fora do ar falha a rodada sem perder mensagem e a seguinte

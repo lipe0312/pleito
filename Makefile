@@ -53,7 +53,7 @@ testes:
 	$(PY) -m pytest -m "not rede and not navegador and not latex"
 
 testes-banco:
-	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_backup.py tests/test_banco_servico_versao.py tests/test_banco_mcp.py
+	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_entrevista.py tests/test_banco_backup.py tests/test_banco_servico_versao.py tests/test_banco_mcp.py
 
 testes-todos:
 	$(PY) -m pytest
@@ -79,6 +79,10 @@ auditoria:
 
 gmail-autorizar:
 	$(PY) scripts/autorizar_gmail.py
+
+.PHONY: calendar-autorizar
+calendar-autorizar:
+	$(PY) -m src.calendar.autorizar
 
 .PHONY: descobrir
 descobrir:
