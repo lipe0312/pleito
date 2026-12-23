@@ -1,0 +1,51 @@
+categoria: gupy_manual
+ator: pendencias
+detalhe: Aplique na Gupy à mão com o material pronto.
+fontes:
+  - gupy
+dominios:
+  - gupy.io
+  - gupy.com.br
+rota: /pendencias
+pdf: curriculo.pdf
+limite_respostas: 100
+
+textos:
+  rotulo: Aplicar na Gupy
+  abrir_material: Ver material
+  titulo: Aplicar na Gupy
+  voltar: Voltar para Hoje
+  orientacao: "A Gupy não é automatizada: abra a vaga, anexe o PDF e cole as respostas."
+  vaga: Vaga
+  ver_vaga: "Abrir vaga em {dominio}"
+  link_recusado: "Link recusado: não é um endereço web válido. Procure a vaga pelo nome na Gupy."
+  curriculo: Currículo aprovado
+  baixar_pdf: "Baixar {nome}"
+  sem_aprovacao: "Sem aprovação válida para esta vaga: venceu ou o currículo mudou. Aprove de novo antes de aplicar."
+  sem_pdf: "O PDF aprovado não está em dados/. Gere o currículo da vaga de novo e aprove."
+  pdf_diferente: "O PDF em dados/ não é o que você aprovou. Não anexe esse arquivo: aprove a versão atual antes de aplicar."
+  respostas: Respostas aprovadas
+  sem_respostas: Nenhuma resposta aprovada para o idioma e a família deste currículo. Escreva direto na Gupy.
+  copiar: Copiar
+  copiado: Copiado
+  falha_ao_copiar: "Não copiou: selecione o texto e use Cmd+C"
+  acoes:
+    titulo: Depois de decidir
+    aplicar_resumo: Já apliquei na Gupy
+    aplicar_efeito: "Só registra que você aplicou, nada é enviado. Consome a aprovação deste currículo e a vaga passa a esperar o email de confirmação. Não dá para desfazer pelo painel."
+    aplicar_confirmar: Registrar que apliquei
+    aplicar_indisponivel: "Para registrar que aplicou, o PDF aprovado precisa conferir. Veja o aviso em Currículo aprovado."
+    aplicada: "Registrado: você aplicou na Gupy. A vaga agora espera o email de confirmação."
+    descartar_resumo: Descartar sem aplicar
+    descartar_efeito: "Tira esta pendência da lista. A aprovação e a vaga não mudam."
+    motivo: Motivo do descarte
+    descartar_confirmar: Descartar pendência
+    descartada: "Pendência descartada. A aprovação e a vaga não mudaram."
+    motivo_vazio: Escreva o motivo antes de descartar.
+    motivo_longo: "O motivo passou de {max} caracteres. Encurte e envie de novo."
+    ja_resolvida: "Esta pendência já foi resolvida. Nada foi registrado agora."
+    recusada: "Não registrei: a aprovação venceu ou o currículo mudou. Recarregue a página."
+    indisponivel: "Não registrei: o banco não respondeu ou ainda não tem essa gravação. Rode make banco-status e tente de novo."
+  nao_encontrada:
+    titulo: Pendência não encontrada
+    corpo: "Ela não existe ou já foi resolvida. Volte para Hoje."

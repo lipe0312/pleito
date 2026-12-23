@@ -53,7 +53,7 @@ testes:
 	$(PY) -m pytest -m "not rede and not navegador and not latex"
 
 testes-banco:
-	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py
+	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_pendencias.py
 
 testes-todos:
 	$(PY) -m pytest
@@ -76,6 +76,10 @@ gmail-autorizar:
 .PHONY: descobrir
 descobrir:
 	$(PY) -m src.triagem.rotina
+
+.PHONY: pendencias-gupy
+pendencias-gupy:
+	$(PY) -m src.pendencias $(if $(VAGA),--vaga $(VAGA))
 
 conteudo:
 	$(PY) -m src.conteudo

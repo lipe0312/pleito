@@ -381,6 +381,12 @@ a Gupy, uma pendência manual com link, PDF e respostas prontas para copiar.
 mais token, numa vaga que o Filipe escolher.
 **Pronta quando:** um submit real autorizado prova que a página de confirmação é detectável.
 
+**Feito (F6.3, parcial):** pendência `gupy_manual` com link, PDF aprovado e respostas para copiar,
+criada por `make pendencias-gupy` (ou `VAGA=ID`), sem acesso à Gupy. A vaga segue `aprovada`:
+`pendente` sem candidatura faria o banco recusar o email de confirmação. Marcar como
+aplicada à mão e descartar estão na tela; o registro de aplicada depende da migration de
+`aplicacao_manual`.
+
 ### Fases 7 a 9
 
 - **7, currículos campeões:** o painel mostra quais versões geraram resposta e usa as melhores como referência.

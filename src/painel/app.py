@@ -20,12 +20,14 @@ from src.painel.repositorio import RepositorioBanco, RepositorioFicticio, Reposi
 from src.painel.seguranca import ProtecaoPainel, gerar_token
 from src.painel.telas import Contexto, pagina_candidaturas, pagina_erro, pagina_hoje
 from src.painel.telas_curriculos import pagina_curriculo, pagina_curriculos
+from src.painel.telas_pendencias import registrar_rotas as registrar_pendencias
 from src.painel.telas_projetos import (
     item_decidido,
     item_sugestao,
     pagina_projetos,
     texto_da_decisao,
 )
+from src.pendencias.leitura import MateriaisBanco, RepositorioMateriais
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
 FALHAS_DE_LEITURA = (psycopg.Error, ConfiguracaoBancoInvalida)
@@ -55,6 +57,7 @@ def criar_app(
     relogio: Callable[[], datetime] | None = None,
     curriculos: RepositorioCurriculos | None = None,
     conteudo: RepositorioConteudo | None = None,
+    pendencias: RepositorioMateriais | None = None,
 ) -> FastAPI:
     configuracao = carregar("painel")
     token = gerar_token(configuracao["token_bytes"])
@@ -197,6 +200,16 @@ def criar_app(
             "rejeitada",
             motivo,
         )
+
+    registrar_pendencias(
+        aplicacao,
+        pendencias if pendencias is not None else MateriaisBanco(),
+        dados_de_curriculos,
+        contexto,
+        FALHAS_DE_LEITURA,
+        _campos,
+        CorpoGrande,
+    )
 
     aplicacao.add_middleware(ProtecaoPainel, token=token)
     return aplicacao

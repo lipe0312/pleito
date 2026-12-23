@@ -13,6 +13,7 @@ from src.config import carregar
 from src.painel.app import app, criar_app
 from src.painel.ficticio import ConteudoFicticio, CurriculosFicticio
 from src.painel.repositorio import RepositorioFicticio
+from src.pendencias.leitura import MateriaisFicticios
 
 
 def _argumentos(argv: Sequence[str]) -> argparse.Namespace:
@@ -28,9 +29,11 @@ def main(argv: Sequence[str] = ()) -> None:
     if argumentos.ficticio is not None:
         agora = datetime.now(ZoneInfo(configuracao["fuso"]))
         repositorio = RepositorioFicticio.de_arquivo(argumentos.ficticio, agora)
+        curriculos = CurriculosFicticio.de_arquivo(argumentos.ficticio, agora)
         aplicacao = criar_app(
             repositorio=repositorio,
-            curriculos=CurriculosFicticio.de_arquivo(argumentos.ficticio, agora),
+            curriculos=curriculos,
+            pendencias=MateriaisFicticios.de_arquivo(argumentos.ficticio, curriculos),
             conteudo=ConteudoFicticio.de_arquivo(argumentos.ficticio),
         )
     uvicorn.run(aplicacao, host=configuracao["host_bind"], port=int(configuracao["porta"]))
