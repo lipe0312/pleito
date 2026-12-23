@@ -212,6 +212,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
+- [ ] F5.2, aprovação por vaga no painel (`/aprovacoes`, `src/painel/decisoes.py`): PDF, diff contra
+  a família e a versão anterior, aprovar preso à versão e ao hash vistos, rejeitar e refazer com
+  motivo, adiar; falta o SQL (`rejeicao_vaga` e os triggers de estado)
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
   F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade

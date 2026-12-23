@@ -493,3 +493,23 @@ sequenceDiagram
   A->>F: aprovar com --por grava quem e quando
   A->>C: bloco ou âncora, validado antes de gravar
 ```
+
+### R11. Decidir sobre o currículo de uma vaga ⏳ F5.2 (#27)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Filipe
+  participant P as Painel /aprovacoes
+  participant D as dados/vagas
+  participant DB as Postgres papel do painel
+  Filipe->>P: GET /aprovacoes/ID
+  P->>DB: versões, validação e decisões anteriores
+  P->>D: PDF, slots e validacao.json
+  P-->>Filipe: PDF, dois diffs, regras e formulários com versão e hash
+  Filipe->>P: POST aprovar com CSRF, versão, hash e confirmação
+  P->>P: confere versão atual, hash do arquivo e regras sem bloqueio
+  P->>DB: trava a vaga, INSERT aprovacao, confere estado aprovada, INSERT auditoria
+  Note over P,DB: rejeitar insere em rejeicao_vaga, refazer e adiar só na auditoria
+  P-->>Filipe: resultado na própria tela, nada é enviado
+```

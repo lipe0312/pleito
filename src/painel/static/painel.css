@@ -455,6 +455,58 @@ a {
   padding: 0.25rem 0;
 }
 
+main h1,
+.motivo {
+  overflow-wrap: anywhere;
+}
+
+.decisoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.decisoes p {
+  margin: 0;
+}
+
+.decisao--bloco {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+}
+
+.decisao--bloco .efeito {
+  flex-basis: 100%;
+}
+
+.confirmacao {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-basis: 100%;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.confirmacao input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.125rem 0 0;
+}
+
+.confirmacao input:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.botao:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 @media (max-width: 600px) {
   .diff__lados {
     grid-template-columns: minmax(0, 1fr);

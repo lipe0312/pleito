@@ -146,3 +146,23 @@ mostra o quadro vazio.
   `[.]`) para o Gmail não criar link fora da validação. Se o banco não responde, o resumo diz que não conseguiu ler (nunca
   "nenhuma vaga") e o comando sai com código 4. `make resumo` segue em dry-run, agora lendo o banco
   com o papel da aplicação; a contagem manual `--prontas` saiu.
+
+## Aprovação por vaga (implementado no F5.2)
+
+- **Rotas:** `/aprovacoes` (fila), `/aprovacoes/<vaga>` (decisão), `/pdf/aprovacao/<vaga>/<versao>` e
+  `POST /aprovacoes/<vaga>/aprovar`, `/rejeitar`, `/refazer` e `/adiar`.
+- **Fila:** vagas `aguardando_aprovacao` e `aprovada` que já têm versão, da maior nota para a menor,
+  com o nome do agente quando a última versão veio dele.
+- **Ordem da tela:** PDF, diff contra a família, diff contra a versão anterior, regras do validador,
+  tentativas, versões e, por último, a decisão. O topo tem o atalho "Ir para a decisão".
+- **O que se aprova é o que se viu:** o formulário leva a versão e o hash do PDF. Versão nova ou
+  arquivo trocado recusa a decisão e manda recarregar; o formulário devolvido com erro nunca troca
+  para uma versão que não foi vista. O PDF só é servido se o hash do arquivo for o da versão.
+- **Aprovar** é o único botão cheio, pede a caixa "Conferi o PDF" e some quando há regra bloqueando,
+  validação ausente ou PDF diferente; o servidor recusa o mesmo em POST direto. A validade está em
+  `aprovacao.validade_horas`; vencida, a tela deixa aprovar de novo.
+- **Rejeitar e refazer** exigem motivo. Refazer só registra o pedido, respeita
+  `laco.refacoes_max` e não roda IA na requisição. Adiar só marca a vaga.
+- **Depois de aprovada** a tela não oferece rejeitar, refazer nem adiar.
+- **Encaixes** (`FontesDeDecisao`): `depois_de_aprovar`, chamado depois que a aprovação confirma, e
+  `pedir_refacao`. Falha em qualquer um vira aviso na tela e não desfaz o que foi gravado.
