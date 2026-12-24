@@ -269,6 +269,10 @@ a {
   margin: 0.5rem 0;
 }
 
+.selos:empty {
+  display: none;
+}
+
 .voltar {
   margin: 0.75rem 0 0;
 }
@@ -509,6 +513,11 @@ main h1,
 }
 
 .resultado:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.pdf:focus-visible {
   outline: 2px solid var(--foco);
   outline-offset: 2px;
 }

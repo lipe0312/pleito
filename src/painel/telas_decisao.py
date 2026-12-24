@@ -315,7 +315,12 @@ def _refazer(aberta: VagaAberta, erro: Erro | None) -> list[HtmlSeguro]:
         return [*pedidos, _aviso(texto)]
     efeito = textos["efeito_refazer"].format(restantes=aberta.refacoes_restantes, maximo=maximo)
     formulario = _form_de_motivo(
-        aberta, "refazer", configuracao_gerador().laco.motivo_max_chars, "", efeito, erro
+        aberta,
+        "refazer",
+        configuracao_gerador().laco.motivo_max_chars,
+        "botao--primario" if aberta.impedimento else "",
+        efeito,
+        erro,
     )
     return [*pedidos, formulario]
 
