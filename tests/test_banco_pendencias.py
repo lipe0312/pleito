@@ -406,3 +406,33 @@ def test_aprovacao_vencida_entre_abrir_e_clicar_e_recusada_com_explicacao(transa
     assert _candidaturas(transacao, vaga_id) == 0
     assert _estado(transacao, vaga_id) == "aprovada"
 
+
+def test_descartar_no_banco_resolve_e_audita_sem_mexer_na_aprovacao(transacao, caminho):
+    _, materiais, pdf, componentes = caminho
+    vaga_id, aprovacao_id, pendencia_id = _aprovada_pelo_painel(transacao, pdf)
+
+    materiais.descartar(pendencia_id, "ja apliquei por fora")
+
+    assert componentes[-1] == "painel"
+    assert _um(
+        transacao,
+        "SELECT resolvida_em IS NOT NULL FROM pleito.pendencia WHERE id = %s",
+        (pendencia_id,),
+    )
+    assert _um(
+        transacao,
+        "SELECT depois ->> 'motivo' FROM pleito.auditoria "
+        "WHERE acao = 'descartar_pendencia' AND entidade_id = %s",
+        (str(pendencia_id),),
+    ) == "ja apliquei por fora"
+    assert _um(
+        transacao,
+        "SELECT consumida_em IS NULL AND invalidada_em IS NULL "
+        "FROM pleito.aprovacao WHERE id = %s",
+        (aprovacao_id,),
+    )
+    assert _estado(transacao, vaga_id) == "aprovada"
+    assert _candidaturas(transacao, vaga_id) == 0
+    with pytest.raises(RegistroRecusado) as recusa:
+        materiais.descartar(pendencia_id, "de novo")
+    assert recusa.value.chave == "ja_resolvida"
