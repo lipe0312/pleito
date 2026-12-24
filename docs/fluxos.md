@@ -116,13 +116,14 @@ Ligar de verdade (👤 M12):
 
 ### U3. Vaga da Gupy (sempre manual, ADR 0011)
 
-⏳ F6.3 (#31) · ✅ gatilho de candidatura manual no classificador (F1.2).
+✅ F6.3 (#31) e gatilho de candidatura manual no classificador (F1.2).
 
 ```mermaid
 flowchart LR
   A["vaga Gupy aprovada"] --> B["pendência no painel: link, PDF, respostas para copiar"]
   B --> C["Filipe aplica no site da Gupy"]
-  C --> D["Gupy manda confirmação por email"]
+  C --> G["Filipe registra Já apliquei no painel"]
+  G --> D["Gupy manda confirmação por email"]
   D --> E["gatilho de candidatura manual reconhecido por regra"]
   E --> F["vaga vira aplicada"]
 ```

@@ -1,0 +1,8 @@
+<details>
+  <summary class="botao">{{resumo}}</summary>
+  <p class="efeito">{{efeito}}</p>
+  <form class="decisao" hx-post="{{rota}}" hx-target="closest .acoes" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="aprovacao_id" value="{{aprovacao}}">
+    <button class="botao botao--primario" type="submit">{{confirmar}}</button>
+  </form>
+</details>

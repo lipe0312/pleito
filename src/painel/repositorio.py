@@ -330,6 +330,9 @@ class RepositorioFicticio:
         do_dia = [e for e in self._eventos if inicio <= e.recebido_em < fim]
         return sorted(do_dia, key=lambda e: (e.recebido_em, e.id), reverse=True)
 
+    def resolver_pendencia(self, ident: int) -> None:
+        self._pendencias = [p for p in self._pendencias if p.id != ident]
+
     def pendencias_abertas(self) -> list[PendenciaAberta]:
         return sorted(self._pendencias, key=lambda p: (p.criada_em, p.id))
 

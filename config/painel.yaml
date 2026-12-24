@@ -393,7 +393,7 @@ textos:
       refazer: "Pedido de nova versão registrado em {quando}: {motivo}"
       adiar: "Adiada em {quando}. A vaga continua na fila."
     avisos:
-      passo_seguinte_falhou: "A aprovação foi gravada, mas o passo seguinte falhou. Veja o log do painel."
+      passo_seguinte_falhou: "A aprovação foi gravada, mas o passo seguinte falhou. Se a vaga for da Gupy, rode make pendencias-gupy para criar a pendência. O erro está no log do painel."
       refacao_nao_iniciada: "O pedido foi registrado, mas a geração não começou. Veja o log do painel."
     erros:
       vaga_inexistente: "Essa vaga não existe mais ou ficou sem currículo."
