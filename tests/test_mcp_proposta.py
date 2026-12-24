@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import threading
+import time
 from copy import deepcopy
 
 import psycopg
@@ -34,9 +35,10 @@ from src.avaliacao.conjunto import carregar_entradas, conteudo_ficticio
 from src.avaliacao.execucao import termos_proibidos
 from src.avaliacao.referencia import resposta_de_referencia
 from src.config import RAIZ
-from src.conteudo.modelo import Blocos
+from src.conteudo.modelo import Ancora, Blocos
 from src.gerador.compilar import CompilacaoFalhou, MotorAusente, compilar
 from src.gerador.configuracao import configuracao_gerador
+from src.gerador.esquema import esquema_dos_slots
 from src.gerador.retorno import codigo_da_violacao
 from src.mcp_pleito import fonte_real
 from src.mcp_pleito.configuracao import configuracao_agente
@@ -181,6 +183,7 @@ def test_mudanca_durante_a_compilacao_impede_a_gravacao(
     assert falhar(atendente, PROPOR, pedido_de_proposta())["erro"] == erro
     assert len(compilador.chamadas) == 1
     assert banco.versoes == []
+    assert banco.trava_ficou_livre()
     assert not (pasta / "vagas" / str(VAGA_ID)).exists()
 
 
@@ -208,6 +211,7 @@ def test_mudanca_durante_a_espera_da_trava_impede_a_gravacao(
     banco.trava.release()
     fio.join(10)
     assert json.loads(saidas[0].texto).get("erro") == erro
+    assert banco.trava_ficou_livre()
     assert banco.versoes == []
     assert not (pasta / "vagas" / str(VAGA_ID)).exists()
 
@@ -388,6 +392,40 @@ CONTATOS = [
     "(71) 98888-7777",
     "+55 71 98888-7777",
     "71988887777",
+    "PESSOA (ARROBA) EXEMPLO.COM",
+    "PESSOAEXEMPLO.COM.BR",
+    "GITHUB.COM/PESSOA-EXEMPLO",
+    "LINKEDIN: PESSOA-EXEMPLO",
+    "PESSOA AT EXEMPLO DOT COM",
+    "@pessoa_dev",
+    "@pessoa.exemplo",
+    "@1pessoa",
+    "linkedin: pessoa-exemplo",
+    "LinkedIn : @pessoa",
+    "github: pessoa-exemplo",
+    "instagram:pessoaexemplo",
+    "in/pessoa-exemplo",
+    "in / pessoa-exemplo",
+    "exemplo . com",
+    "exemplo .com",
+    "exemplo ponto com ponto br",
+    "exemplo . com . br",
+    "exemplo [.] com",
+    "exemplo (dot) com",
+    "github . com / pessoa",
+    "pessoa at exemplo dot com",
+    "pessoa arroba gmail",
+    "pessoa at gmail",
+    "exemplo\u3002com",
+    "exemplo\u00b7com",
+    "exemplo\uff0ecom",
+    "pessoaexemplo.sh",
+    "pessoaexemplo.de",
+    "pessoaexemplo.pro",
+    "pessoaexemplo.so",
+    "pessoaexemplo.gg",
+    "pessoaexemplo.cc",
+    "pessoaexemplo.es",
 ]
 
 
@@ -409,8 +447,8 @@ def test_contato_ou_link_no_texto_e_recusado_antes_do_pdf(monkeypatch, pasta, ba
         "Tire o contato ou link do texto. O cabeçalho do pleito já traz o contato do Filipe."
     )
     saida = json.dumps(resposta, ensure_ascii=False)
-    for pedaco in (contato, "pessoa", "98888", "exemplo.", "Fale com"):
-        assert pedaco not in saida
+    for pedaco in (contato.lower(), "pessoa", "98888", "exemplo.", "fale com"):
+        assert pedaco not in saida.lower()
     assert compilador.chamadas == [] and banco.versoes == []
     assert not (pasta / "vagas").exists()
 
@@ -469,8 +507,13 @@ def test_termo_legitimo_dos_blocos_nao_e_confundido_com_contato(monkeypatch, tmp
 def _com_contato(texto: str) -> bool:
     config = configuracao_agente()
     detector = DetectorDeContato(config, configuracao_validador(), BLOCOS, INVENTARIO)
-    slots = {"sobre": {"texto": texto, "techs": []}}
+    slots = validos() | {"sobre": {"texto": texto, "techs": []}}
+    esquema_dos_slots(configuracao_gerador()).model_validate(slots)
     return detector.slots_com_contato(slots, configuracao_gerador()) == ("sobre",)
+
+
+def test_apoio_do_detector_acha_contato_em_slots_validos():
+    assert _com_contato("Fale com pessoa@exemplo.invalid.")
 
 
 def test_nenhuma_tecnologia_conhecida_e_confundida_com_contato():
@@ -494,12 +537,93 @@ def test_numero_e_barra_comuns_nao_sao_contato(texto):
     assert not _com_contato(f"Entreguei {texto}.")
 
 
-@pytest.mark.parametrize("contato", ["https://exemplo.invalid/a", "github.com/pessoa", "a@b.com"])
-def test_contato_escrito_nos_blocos_tambem_e_recusado(monkeypatch, tmp_path, banco, contato):
-    gravar_conteudo(tmp_path, _blocos_com_sobre(f"Veja {contato} agora."))
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "a API REST. De forma simples, integrei o banco",
+        "os dados. Com Python, publiquei o painel",
+        "o serviço. So the team could deploy",
+        "the API. Es un proyecto",
+        "filas, etc. com Python e testes",
+        "serviços .NET e ASP.NET com .NET Core",
+        "scripts .sh, bibliotecas .so e modelos .pt",
+        "Node.js, script.py, main.rs, README.md e docker-compose.yml",
+        "alertas a ponto de reduzir falhas, do ponto de vista do uso",
+        "o ponto com maior consumo da rede",
+        "um dot product em Python",
+        "recall@10, recall @10, NDCG@k, mAP@0.5, mAP@.5 e mAP@50-95",
+        "in/out, pub/sub, I/O, client/server e plug-in/extension",
+        "Python \u00b7 AI \u00b7 Docker",
+        "GitHub Actions: build e deploy",
+        "código no GitHub, com testes",
+        "log in/register e in/out",
+        "work at scale, at the edge and at runtime",
+    ],
+)
+def test_frase_comum_nao_e_confundida_com_contato(texto):
+    assert not _com_contato(f"Entreguei {texto}.")
+
+
+TEXTO_COM_SINAIS = (
+    "Usei @Transactional e @app.route em /api/v1.2, com deploy.sh, libexemplo.so e @exemplo/core. "
+    "Veja https://exemplo.invalid/a, github.com/pessoa, github: pessoa, in/pessoa, a@b.com, "
+    "exemplo . com e (71) 98888-7777."
+)
+
+
+def test_todo_texto_que_ja_esta_nos_blocos_passa(monkeypatch, tmp_path, banco):
+    gravar_conteudo(tmp_path, _blocos_com_sobre(TEXTO_COM_SINAIS))
     atendente = atendente_real(monkeypatch, tmp_path, banco)
-    slots = _no_sobre(f"Veja {contato} agora.")
-    assert _codigos(responder(atendente, PROPOR, pedido_de_proposta(slots))) == {"contato_no_texto"}
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(_no_sobre(TEXTO_COM_SINAIS)))
+    assert "contato_no_texto" not in [m["codigo"] for m in resposta.get("motivos", [])]
+    parecido = _no_sobre("Usei @Transactional. Fale com github.com/pessoa2 ou @app.rota.")
+    assert _codigos(responder(atendente, PROPOR, pedido_de_proposta(parecido))) == {
+        "contato_no_texto"
+    }
+
+
+def test_nome_com_arroba_no_inventario_passa(monkeypatch, tmp_path, banco):
+    tech = INVENTARIO.techs[0].model_copy(update={"tech": "@exemplo/core"})
+    inventario = INVENTARIO.model_copy(update={"techs": [*INVENTARIO.techs, tech]})
+    gravar_conteudo(tmp_path, inventario=inventario)
+    atendente = atendente_real(monkeypatch, tmp_path, banco)
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(_no_sobre("Uso @exemplo/core.")))
+    assert resposta["situacao"] == "aceita"
+
+
+def test_nome_composto_e_disciplina_do_inventario_passam():
+    disciplina = Ancora(tipo="disciplina", ref="Redes in/avancadas", fonte="historico ficticio")
+    tech = INVENTARIO.techs[0].model_copy(
+        update={"tech": "Pacote @exemplo", "ancoras": [disciplina]}
+    )
+    inventario = INVENTARIO.model_copy(update={"techs": [tech]})
+    detector = DetectorDeContato(
+        configuracao_agente(), configuracao_validador(), BLOCOS, inventario
+    )
+    slots = _no_sobre("Uso Pacote @exemplo.") | {"disciplinas": ["Redes in/avancadas"]}
+    assert detector.slots_com_contato(slots, configuracao_gerador()) == ()
+
+
+@pytest.mark.parametrize("pedaco", ["a", "a.", "a@", "a-", "github:", "a . ", "1 ", "\ufdfa"])
+def test_texto_enorme_e_recusado_rapido_pelo_schema(monkeypatch, pasta, banco, pedaco):
+    slots = validos()
+    slots["sobre"]["texto"] = pedaco * (1_000_000 // len(pedaco))
+    compilador = compilador_falso()
+    atendente = atendente_real(monkeypatch, pasta, banco, compilador)
+    inicio = time.monotonic()
+    resposta = responder(atendente, PROPOR, pedido_de_proposta(slots))
+    assert time.monotonic() - inicio < 2
+    assert _codigos(resposta) == {"slots_invalidos"}
+    assert compilador.chamadas == []
+
+
+@pytest.mark.parametrize("pedaco", ["a", "a.", "a@", "a-", "github:", "a . ", "1 ", "\ufdfa"])
+def test_texto_no_limite_do_schema_e_conferido_rapido(pedaco):
+    maximo = configuracao_gerador().slots["sobre"].max_chars
+    inicio = time.monotonic()
+    for _ in range(20):
+        _com_contato((pedaco * maximo)[:maximo])
+    assert time.monotonic() - inicio < 2
 
 
 def test_todo_codigo_barato_tem_orientacao_propria():

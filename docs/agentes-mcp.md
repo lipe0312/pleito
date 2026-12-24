@@ -211,10 +211,17 @@ A base é o currículo que o pleito monta sem IA para a família, sem olhar a va
   futuro conta como tentativa feita agora.
 - **Pendência.** Acima do limite da vaga, o servidor pede ao banco uma pendência para o Filipe, pela
   função `abrir_pendencia_do_agente`. A recusa vale mesmo que esse pedido falhe.
-- **Contato e link.** Email, telefone, perfil e endereço de site em qualquer slot são recusados antes de
-  gerar o PDF, com o código `contato_no_texto` e o nome do slot, sem repetir o que foi escrito. Nome de
-  tecnologia (Node.js, ASP.NET), número com ponto e termo parecido com domínio que já esteja em
-  `ler_blocos` passam.
+- **Contato e link.** Email, telefone, perfil (`@nome`, `github: nome`, `in/nome`) e endereço de site,
+  inclusive com espaço em volta do ponto ou com `at` e `dot`, são recusados em qualquer slot antes de
+  gerar o PDF. A resposta traz o código `contato_no_texto` e o nome do slot, sem repetir o que foi
+  escrito. O que já está escrito igual em `ler_blocos` passa, assim como nome de tecnologia (Node.js,
+  ASP.NET), número com ponto e métrica (`recall@10`). Os padrões ficam em `proposta.contato`, em
+  `config/agente.yaml`.
+  - Recusa a mais: arquivo com final de site (`deploy.sh`, `libx.so`), anotação (`@app.route`) e
+    `GitHub: palavra`, quando não estão nos blocos.
+  - Ainda passa, e cabe a você ver no diff: telefone por extenso, espaço só depois do ponto
+    (`exemplo. com`), `exemplo ponto com` no meio da frase, perfil sem sinal (`linkedin fulano`) e site
+    com final fora da lista.
 - **O que a conferência não pega.** Frase livre sem tecnologia, número, empresa ou termo de senioridade
   da config passa pelo validador. Ela aparece no diff, e a versão só vale depois da sua aprovação.
 - **Modo fictício.** `mcp-ficticio` mostra a ferramenta, mas não confere nem grava proposta.

@@ -29,6 +29,7 @@ class BancoDoAgente(BancoFalso):
         self.empresa = EMPRESA
         self.descricao = DESCRICAO
         self.componentes: list[str] = []
+        self.conexoes: list[ConexaoDoAgente] = []
         self.pendencias: list[tuple] = []
         self.erro_no_insert: Exception | None = None
         self.erro_na_pendencia: Exception | None = None
@@ -38,7 +39,13 @@ class BancoDoAgente(BancoFalso):
         self.componentes.append(componente)
         self.abertas += 1
         self.ao_abrir(self.abertas)
-        return ConexaoDoAgente(self)
+        self.conexoes.append(ConexaoDoAgente(self))
+        return self.conexoes[-1]
+
+    def trava_ficou_livre(self) -> bool:
+        com_trava = [conexao for conexao in self.conexoes if conexao.pegou_a_trava]
+        fechadas = all(conexao.fechada for conexao in com_trava)
+        return bool(com_trava) and fechadas and not self.trava.locked()
 
     def linha_da_vaga(self, estados: list[str]) -> tuple | None:
         if self.estado not in estados:
@@ -64,12 +71,16 @@ class BancoDoAgente(BancoFalso):
 
 class ConexaoDoAgente(ConexaoFalsa):
     read_only = None
+    pegou_a_trava = False
+    fechada = False
 
     def execute(self, comando: str, parametros: object = ()) -> None:
         if "INSERT" in comando and self.banco.erro_no_insert is not None:
             raise self.banco.erro_no_insert
-        if "pg_advisory_lock" in comando and self.travada:
-            return
+        if "pg_advisory_lock" in comando:
+            self.pegou_a_trava = True
+            if self.travada:
+                return
         if "flag_sistema" in comando:
             self.banco.comandos.append(comando)
             self.linha = (self.banco.ligado,)
@@ -87,6 +98,10 @@ class ConexaoDoAgente(ConexaoFalsa):
 
     def fetchall(self) -> list:
         return []
+
+    def close(self) -> None:
+        super().close()
+        self.fechada = True
 
     def rollback(self) -> None:
         self.pendentes = []

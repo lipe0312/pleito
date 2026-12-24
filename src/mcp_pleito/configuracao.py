@@ -81,6 +81,9 @@ class Curriculo(Estrito):
 
 class ContatoNaProposta(Estrito):
     dominio: re.Pattern[str]
+    ponto_parecido: re.Pattern[str]
+    disfarces: Padroes
+    perfis: Padroes
     legitimos: Padroes
 
 
