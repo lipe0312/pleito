@@ -15,6 +15,7 @@ from tests.apoio_mcp import (
     CHAMADAS,
     MODOS,
     atendente_ficticio,
+    conferir_primeira_chamada,
     configuracao_sem_alertas,
     conversar,
     dados_ficticios,
@@ -22,7 +23,9 @@ from tests.apoio_mcp import (
     responder,
 )
 
-LISTA_ESPERADA = {"listar_vagas", "ler_vaga", "ler_blocos", "ler_padroes", "ler_curriculo"}
+LEITURA = {"listar_vagas", "ler_vaga", "ler_blocos", "ler_padroes", "ler_curriculo"}
+ESCRITA = {"propor_curriculo"}
+LISTA_ESPERADA = LEITURA | ESCRITA
 
 
 @pytest.fixture
@@ -41,17 +44,16 @@ def test_cliente_lista_e_chama_cada_ferramenta(atendente, modo):
 
     ferramentas, respostas = conversar(atendente, roteiro, modo)
     assert {f.name for f in ferramentas} == LISTA_ESPERADA
-    for resposta in respostas.values():
-        assert not resposta.is_error
-        assert json.loads(resposta.content[0].text)
+    for nome, resposta in respostas.items():
+        conferir_primeira_chamada(nome, resposta)
 
 
-def test_toda_ferramenta_e_so_leitura_e_fecha_a_entrada(atendente):
+def test_so_propor_curriculo_escreve_e_toda_ferramenta_fecha_a_entrada(atendente):
     async def roteiro(cliente):
         return (await cliente.list_tools()).tools
 
     for ferramenta in conversar(atendente, roteiro):
-        assert ferramenta.annotations.read_only_hint is True
+        assert ferramenta.annotations.read_only_hint is (ferramenta.name in LEITURA)
         assert ferramenta.annotations.destructive_hint is False
         assert ferramenta.input_schema["additionalProperties"] is False
         assert ferramenta.description and ferramenta.title
@@ -243,6 +245,7 @@ def test_blocos_saem_sem_link_e_sem_comando_latex(atendente):
     assert experiencia["fatos"]["periodo"] == "01/2025 -- 12/2025"
     assert "\\tech" not in json.dumps(resposta)
     assert resposta["inventario"] == ["Python", "PostgreSQL"]
+    assert resposta["disciplinas"] == []
     assert responder(atendente, "ler_blocos", {"idioma": "en"})["blocos"][1]["fatos"]["cargo"] == (
         "Data Intern"
     )
@@ -292,6 +295,37 @@ def test_toda_falha_tem_mensagem_curta():
     assert set(erros) == set(Falha)
     assert "POSTGRES_AGENT_PASSWORD" in erros[Falha.BANCO_SEM_ACESSO]
     assert "make migrar" in erros[Falha.BANCO_SEM_ACESSO]
+
+
+@pytest.mark.parametrize(
+    ("falha", "passos"),
+    [
+        (Falha.VAGA_FECHADA, ["Escolha outra em listar_vagas"]),
+        (Falha.LIMITE_DA_VAGA, ["só nesta vaga", "avise o Filipe na conversa"]),
+        (Falha.CONTEUDO_AUSENTE, ["Não proponha", "avise o Filipe", "make conteudo"]),
+        (Falha.MODO_FICTICIO, ["servidor de teste", "Não tente de novo"]),
+        (Falha.FALHA_INTERNA, ["Avise o Filipe", "vaga_id"]),
+    ],
+)
+def test_mensagem_de_falha_diz_o_proximo_passo(falha, passos):
+    mensagem = configuracao_agente().erros[falha]
+    assert [passo for passo in passos if passo not in mensagem] == []
+
+
+def test_guia_de_conferencia_segue_a_ordem_e_so_cita_comando_que_existe():
+    raiz = Path(__file__).resolve().parents[1]
+    texto = (raiz / "docs/agentes-mcp.md").read_text(encoding="utf-8")
+    secao = texto.split("## Quando o servidor não responde\n")[1].split("\n## ")[0]
+    assert re.findall(r"^(\d)\. `(\w+)`", secao, re.MULTILINE) == [
+        ("1", "conteudo_ausente"),
+        ("2", "banco_sem_acesso"),
+        ("3", "banco_indisponivel"),
+        ("4", "cabecalho_ausente"),
+        ("5", "compilador_ausente"),
+    ]
+    alvos = set(re.findall(r"^([\w-]+):", (raiz / "Makefile").read_text("utf-8"), re.MULTILINE))
+    citados = set(re.findall(r"`make ([\w-]+)", secao))
+    assert {"conteudo", "migrar", "banco", "banco-status"} <= citados <= alvos
 
 
 def test_config_recusa_falha_sem_mensagem_e_componente_diferente():
@@ -347,9 +381,10 @@ def test_chave_desligada_tira_a_vaga_de_alerta_de_toda_ferramenta():
     com_vaga_id = [
         nome for nome, f in atendente.ferramentas.items() if "vaga_id" in f.entrada.model_fields
     ]
-    assert set(com_vaga_id) == {"ler_vaga", "ler_curriculo"}
+    assert set(com_vaga_id) == {"ler_vaga", "ler_curriculo", "propor_curriculo"}
     for nome in com_vaga_id:
-        assert falhar(atendente, nome, {"vaga_id": 302})["erro"] == "vaga_inexistente"
+        pedido = {**CHAMADAS[nome][0], "vaga_id": 302}
+        assert falhar(atendente, nome, pedido)["erro"] == "vaga_inexistente"
 
 
 def test_toda_plataforma_de_alerta_e_coberta_pela_chave():

@@ -10,8 +10,9 @@ from pydantic import ValidationError
 from src.conteudo.modelo import Estrito
 from src.gerador.configuracao import configuracao_gerador
 from src.mcp_pleito.configuracao import ConfiguracaoAgente
+from src.mcp_pleito.contexto import Contexto
 from src.mcp_pleito.erros import ErroDaFerramenta, Falha
-from src.mcp_pleito.ferramentas import Assunto, Contexto, Ferramenta, ferramentas_do_pleito
+from src.mcp_pleito.ferramentas import Assunto, Ferramenta, ferramentas_do_pleito
 from src.mcp_pleito.fonte import FonteDeDados
 from src.mcp_pleito.privacidade import Mascara
 from src.padroes.configuracao import configuracao_padroes

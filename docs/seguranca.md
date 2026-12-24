@@ -40,7 +40,7 @@ IA no desenvolvimento). Fluxos de requisição com os controles no caminho em `d
 | Painel atacado por outra página (DNS rebinding, CSRF, XSS) | bind `127.0.0.1`, checagem de Host, CSP estrita, CSRF, autoescape | painel | F1.8 (#16) |
 | SQL injection e abuso de papel | só parâmetro, papel por componente, grant por coluna, RLS, auditoria só INSERT, conexão recusada fora de `127.0.0.1:55432/pleito` | banco | ✅ |
 | Perda do banco | backup diário criptografado com chave no Keychain, restauração testada | banco | ✅ FM.2 (#37), depois de `make backup-chave`; cópia para fora do Mac é manual e recuperar o banco `pleito` não tem comando |
-| Agente pessoal lê dado demais ou obedece à vaga | servidor MCP só por stdio, lista fechada de ferramentas de leitura, transação só de leitura com papel próprio, varredura de contato em toda resposta, texto de vaga entre marcas | `src/mcp_pleito/` | ✅ F5.6; sessão sem outras ferramentas é do Filipe (M13) |
+| Agente pessoal lê dado demais ou obedece à vaga | servidor MCP só por stdio, lista fechada de ferramentas, leitura em transação só de leitura com papel próprio, única escrita é versão de origem `agente` conferida pelo validador e com limite de tentativas, varredura de contato em toda resposta, texto de vaga entre marcas | `src/mcp_pleito/` | ✅ F5.6 e F5.7; sessão sem outras ferramentas é do Filipe (M13) |
 | Agente de IA com acesso demais | ver seção abaixo | desenvolvimento | ✅ ADR 0022 |
 
 ## Fronteiras: o que sai do Mac

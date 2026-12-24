@@ -2,7 +2,7 @@
 
 Como Claude, Muse ou ChatGPT usam o que o pleito já construiu. Decisões nas ADRs 0027 e 0028;
 itens F2.9, F4.10 e F5.4 a F5.11 no `config/backlog.yaml`. Pronto: as cinco ferramentas de leitura
-(F5.6), em `src/mcp_pleito/`. As de escrita ainda não existem.
+(F5.6) e `propor_curriculo` (F5.7), em `src/mcp_pleito/`. As outras de escrita ainda não existem.
 
 ## Divisão de trabalho
 
@@ -51,7 +51,7 @@ Semana sem vaga boa: a mensagem diz isso e nenhum currículo é gerado.
 | `abrir_rodada` | escrita leve | F5.8 | vagas da semana por nota, sem repetir as já entregues |
 | `listar_vagas` | leitura | F5.6 | título, empresa, local, nota, motivo, fonte e link original |
 | `ler_vaga` | leitura | F5.6 | descrição limpa e marcada como texto não confiável |
-| `ler_blocos` | leitura | F5.6 | blocos, projetos e inventário aprovados, sem contato |
+| `ler_blocos` | leitura | F5.6 | blocos, projetos, inventário e disciplinas aprovados, sem contato |
 | `ler_padroes` | leitura | F5.6 | regras de escrita e formato dos slots |
 | `ler_curriculo` | leitura | F5.6 | slots, diff, violações e versão atual de uma vaga aberta, aprovada ou não |
 | `propor_curriculo` | escrita | F5.7 | valida, compila e cria versão, ou recusa com motivo |
@@ -79,7 +79,9 @@ SQL, rodar comando ou mudar config. Um teste de arquitetura trava a lista.
 }
 ```
 
-4. Feche o Claude por completo, abra de novo e confira as cinco ferramentas em Connectors.
+4. Feche o Claude por completo, abra de novo e confira as seis ferramentas em Connectors.
+   Se uma proposta voltar com `compilador_ausente`, o Claude abriu o servidor sem o caminho do LaTeX.
+   Junte ao trecho, depois de `args`: `"env": {"PATH": "/Library/TeX/texbin:/usr/bin:/bin"}`.
 5. Antes de conversar, deixe a sessão como manda "Condições da sessão do agente".
 6. Pergunte: "quais vagas boas vieram esta semana?"
 
@@ -90,6 +92,24 @@ e sem outro servidor MCP.
 O registro de cada chamada vai para o stderr, que o Claude guarda em `~/Library/Logs/Claude`. Ele tem
 o nome da ferramenta e o tipo da falha, nunca texto de vaga nem dado pessoal. O stdout é só do
 protocolo.
+
+## Quando o servidor não responde
+
+O agente mostra o código do erro. Confira nesta ordem, na pasta do pleito:
+
+1. `conteudo_ausente`: faltam os blocos do currículo. Rode `make conteudo`, com `PLEITO_GUIA` no `.env`
+   apontando para o guia.
+2. `banco_sem_acesso`: falta a senha do agente. Preencha `POSTGRES_AGENT_PASSWORD` no `.env` e rode
+   `make migrar`.
+3. `banco_indisponivel`: o banco está parado ou desatualizado. Rode `make banco-status`; se estiver
+   parado, `make banco`; depois, `make migrar`.
+4. `cabecalho_ausente`: falta o arquivo com seu nome e contato, ou ele está fora do formato. Confira com
+   `ls dados/conteudo/cabecalho.yaml`. Não há comando que o crie: o formato está em
+   `tests/fixtures/travado_ficticio.yaml`.
+5. `compilador_ausente`: o servidor não achou o LaTeX. Rode `which pdflatex` no Terminal e ponha a pasta
+   que aparecer no `PATH` do passo 4 de "Ligar no Claude do Mac".
+
+Depois de mudar qualquer um deles, feche o Claude por completo e abra de novo.
 
 ## Regras das ferramentas de leitura
 
@@ -114,6 +134,10 @@ protocolo.
   pontuação. O agente não lê a auditoria. Vaga só com pré-nota diz que a nota foi calculada sem IA.
 - **`sistema_ativo`.** A flag para coleta, triagem e escrita. A leitura continua com ela desligada.
 
+- **Trecho das violações.** Só sai a parte que está nos slots. O validador recorta o texto ao redor do
+  erro, e perto do começo do Sobre esse recorte poderia trazer o fim do telefone, que a máscara não
+  reconhece pela metade.
+
 A máscara reconhece formatos conhecidos e pode deixar passar o resto. Ainda escapam:
 
 - nome de recrutador e contato escrito por extenso ("sete um nove oito...");
@@ -135,6 +159,74 @@ No sentido contrário, também se perde texto útil. Faixa salarial de quatro d�
 quebrado (`4550-6550`) vira `[contato removido]`, e um link com essa faixa sai vazio. O mesmo vale
 para link com número de 10 a 13 dígitos em parâmetro que não é de id. URL com contato dentro de um
 texto sai inteira, não só o contato.
+
+## Propor currículo (F5.7)
+
+`propor_curriculo` recebe a vaga, a família, o idioma e os slots completos, no `formato_dos_slots` de
+`ler_padroes` e com os ids de `ler_blocos`:
+
+```json
+{
+  "vaga_id": 41,
+  "familia": "backend_arquitetura",
+  "idioma": "pt",
+  "slots": {
+    "sobre": {"texto": "Desenvolvo APIs em Python.", "techs": ["Python"]},
+    "disciplinas": [],
+    "experiencias": [
+      {"bloco": "exp_exemplo", "bullets": [
+        {"id": "exp_exemplo_1", "texto": "Modelei a base em PostgreSQL.", "techs": ["PostgreSQL"]}
+      ]}
+    ],
+    "projetos": [
+      {"bloco": "proj_exemplo", "enfase": ["Python"], "bullets": [
+        {"id": "proj_exemplo_1", "texto": "Construí a API em Python.", "techs": ["Python"]}
+      ]}
+    ]
+  }
+}
+```
+
+O exemplo mostra um projeto só para caber aqui; o pleito pede de três a quatro, e todas as experiências
+na ordem de `ler_blocos`.
+
+| Resposta | Traz |
+| --- | --- |
+| aceita | número da versão, nota da rubrica (0 a 1), projetos que entraram e saíram, o que mudou contra a base e tentativas restantes |
+| recusada | para cada motivo, o código da regra, a explicação, o trecho e o que falta; nada é gravado no banco nem na pasta da vaga |
+| erro | vaga fechada, sistema pausado, limite atingido, banco ou `pdflatex` fora do ar |
+
+A base é o currículo que o pleito monta sem IA para a família, sem olhar a vaga.
+
+- **O que pode ser gravado.** Versão com origem `agente`, pela conexão do componente `agente`, e a
+  pendência do limite. O nome do agente, o modelo e a versão do contrato vêm de `proposta` em
+  `config/agente.yaml`; campo a mais no pedido é recusado. A validação gravada é a do pleito.
+- **Quais vagas.** As mesmas que `ler_vaga` mostra, menos a aprovada. O estado e `sistema_ativo` são
+  conferidos na entrada e de novo antes de gravar, já com a trava da vaga na mão. Se a aprovação chegar entre um e outro, o banco
+  recusa, e a resposta é `vaga_fechada`.
+- **Limites.** `tentativas_por_vaga` (5 em `janela_da_vaga_dias`, 7) e `propostas_por_rodada` (15 em
+  `rodada_horas`, 12), reservados antes de compilar. Aceita, recusada e repetida contam; só a falta do
+  `pdflatex` devolve a tentativa. A contagem fica em `dados/agente/propostas.json`, vale entre processos
+  e não zera quando o servidor reinicia. Arquivo ilegível recusa em vez de zerar, e data no
+  futuro conta como tentativa feita agora.
+- **Pendência.** Acima do limite da vaga, o servidor pede ao banco uma pendência para o Filipe, pela
+  função `abrir_pendencia_do_agente`. A recusa vale mesmo que esse pedido falhe.
+- **Contato e link.** Email, telefone, perfil (`@nome`, `github: nome`, `in/nome`) e endereço de site,
+  inclusive com espaço em volta do ponto ou com `at` e `dot`, são recusados em qualquer slot antes de
+  gerar o PDF. A resposta traz o código `contato_no_texto` e o nome do slot, sem repetir o que foi
+  escrito. O que já está escrito igual em `ler_blocos` passa, assim como nome de tecnologia (Node.js,
+  ASP.NET), número com ponto e métrica (`recall@10`). Os padrões ficam em `proposta.contato`, em
+  `config/agente.yaml`.
+  - Recusa a mais: arquivo com final de site (`deploy.sh`, `libx.so`), anotação (`@app.route`) e
+    `GitHub: palavra`, quando não estão nos blocos.
+  - Ainda passa, e cabe a você ver no diff: telefone por extenso, espaço só depois do ponto
+    (`exemplo. com`), `exemplo ponto com` no meio da frase, perfil sem sinal (`linkedin fulano`) e site
+    com final fora da lista.
+- **O que a conferência não pega.** Frase livre sem tecnologia, número, empresa ou termo de senioridade
+  da config passa pelo validador. Ela aparece no diff, e a versão só vale depois da sua aprovação.
+- **Modo fictício.** `mcp-ficticio` mostra a ferramenta, mas não confere nem grava proposta.
+
+O conjunto adversarial do F2.4 roda contra esta ferramenta em `tests/test_mcp_proposta.py`.
 
 ## O que sai do Mac
 
@@ -165,10 +257,10 @@ Vale também para consulta avulsa. Riscos cobertos em `docs/ameacas.md`:
 | Ameaça | O que o F5.6 garante | O que depende da sessão |
 | --- | --- | --- |
 | A16, vaga manda aprovar ou enviar | não existe ferramenta para isso | nenhum outro conector que envie ou publique |
-| A17, agente inventa experiência | blocos e inventário aprovados vêm prontos | conferir o texto até o F5.7 validar no servidor |
+| A17, agente inventa experiência | blocos aprovados vêm prontos, e o F5.7 recusa tecnologia, número, empresa e projeto fora deles | conferir a frase livre no diff antes de aprovar |
 | A18, servidor usado por terceiro | nenhuma porta de rede | não expor por túnel antes do F5.10 |
 | A19, dado pessoal no provedor | varredura em toda resposta | memória e uso para treino desligados |
-| A20, pedido diferente do que foi dito | nada é gravado | nada |
+| A20, pedido diferente do que foi dito | só versão do agente é gravada, nunca aprovação | conferir o PDF no painel |
 | A21, agente contorna o MCP | nada, está fora do alcance do servidor | sem pasta, shell, navegador e outros conectores |
 
 ## Por que o chat não aprova sozinho

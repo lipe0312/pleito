@@ -8,11 +8,14 @@ import yaml
 from src.conteudo.arquivo import ler_blocos, ler_inventario
 from src.conteudo.configuracao import configuracao_conteudo
 from src.conteudo.modelo import Blocos, Inventario
+from src.gerador.avaliador import PedidoDeGeracao
 from src.gerador.configuracao import ConfiguracaoGerador, configuracao_gerador
 from src.gerador.erros import TravadoInvalido
 from src.gerador.travado import Travado, carregar_travado
 from src.mcp_pleito.erros import ErroDaFerramenta, Falha
-from src.mcp_pleito.fonte import CurriculoGravado, Identidade
+from src.mcp_pleito.fonte import CurriculoGravado, Identidade, VagaLida
+from src.validador.analise import Vaga
+from src.validador.dados import carregar_banco, carregar_vocabulario
 
 
 def identidade_do_travado(travado: Travado) -> Identidade:
@@ -68,6 +71,27 @@ class ArquivosDoPleito:
         if blocos is None or inventario is None:
             return None
         return blocos, inventario
+
+    def pedido(self, vaga: VagaLida, familia: str, idioma: str) -> PedidoDeGeracao:
+        conteudo = self.conteudo()
+        if conteudo is None:
+            raise ErroDaFerramenta(Falha.CONTEUDO_AUSENTE)
+        blocos, inventario = conteudo
+        try:
+            return PedidoDeGeracao(
+                familia=familia,
+                idioma=idioma,
+                vaga=Vaga(empresa=vaga.empresa or "", descricao=vaga.descricao, titulo=vaga.titulo),
+                blocos=blocos,
+                inventario=inventario,
+                travado=carregar_travado(self._dados, self._conteudo, self._gerador),
+                banco=carregar_banco(self._dados),
+                vocabulario=carregar_vocabulario(self._dados),
+            )
+        except TravadoInvalido:
+            raise ErroDaFerramenta(Falha.CABECALHO_AUSENTE) from None
+        except (OSError, ValueError, yaml.YAMLError):
+            raise ErroDaFerramenta(Falha.DADOS_ILEGIVEIS) from None
 
     def _json(self, caminho: Path, tipo: type, vazio: object) -> object:
         if caminho.is_symlink() or not caminho.is_file():

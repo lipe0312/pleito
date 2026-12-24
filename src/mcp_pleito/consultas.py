@@ -35,6 +35,9 @@ WHERE {ABERTA} AND v.id = %(vaga_id)s
 SQL_MOTIVOS = """
 SELECT vaga_id, motivo, alertas FROM pleito.motivo_da_nota WHERE vaga_id = ANY(%s)
 """
+SQL_SISTEMA_ATIVO = "SELECT ligada FROM pleito.flag_sistema WHERE chave = %s"
+SQL_ABRIR_PENDENCIA = "SELECT pleito.abrir_pendencia_do_agente(%s, %s)"
+CHAVE_DO_SISTEMA = "sistema_ativo"
 
 DiaDe = Callable[[datetime], date]
 
@@ -108,3 +111,15 @@ def consultar_vaga(
         if linha is None:
             return None
         return _vaga(linha, _motivos(cursor, [vaga_id]), dia_de, linha[-1])
+
+
+def consultar_sistema_ativo(conexao) -> bool:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_SISTEMA_ATIVO, (CHAVE_DO_SISTEMA,))
+        linha = cursor.fetchone()
+    return linha is not None and linha[0] is True
+
+
+def pedir_pendencia(conexao, vaga_id: int, agente: str) -> None:
+    with conexao.cursor() as cursor:
+        cursor.execute(SQL_ABRIR_PENDENCIA, (vaga_id, agente))

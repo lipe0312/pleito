@@ -60,6 +60,24 @@ class CurriculoGravado:
     diferencas: dict[str, dict]
 
 
+@dataclass(frozen=True, slots=True)
+class VersaoProposta:
+    numero: int
+    repetida: bool
+    nota: float | None
+    slots: dict
+    base: dict
+    tentativas_restantes: int
+
+
+@dataclass(frozen=True, slots=True)
+class PropostaNegada:
+    codigos: tuple[str, ...]
+    detalhe: str
+    violacoes: list[dict]
+    tentativas_restantes: int
+
+
 class FonteDeDados(Protocol):
     def identidade(self) -> Identidade | None: ...
 
@@ -70,3 +88,9 @@ class FonteDeDados(Protocol):
     def conteudo(self) -> tuple[Blocos, Inventario] | None: ...
 
     def curriculo(self, vaga_id: int) -> CurriculoGravado | None: ...
+
+    def sistema_ativo(self) -> bool: ...
+
+    def propor(
+        self, vaga: VagaLida, familia: str, idioma: str, slots: object
+    ) -> VersaoProposta | PropostaNegada: ...

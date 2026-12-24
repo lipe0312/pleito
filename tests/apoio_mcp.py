@@ -24,7 +24,12 @@ CHAMADAS = {
     "ler_blocos": [{}, {"idioma": "en"}],
     "ler_padroes": [{}],
     "ler_curriculo": [{"vaga_id": 301}, {"vaga_id": 303}, {"vaga_id": 305}, {"vaga_id": 306}],
+    "propor_curriculo": [
+        {"vaga_id": 301, "familia": "dados_ml_ia", "idioma": "pt", "slots": {}},
+        {"vaga_id": 305, "familia": "dados_ml_ia", "idioma": "pt", "slots": {}},
+    ],
 }
+SO_COM_DADO_REAL = {"propor_curriculo": "modo_ficticio"}
 
 
 def dados_ficticios() -> dict:
@@ -54,6 +59,13 @@ def falhar(atendente: Atendente, nome: str, argumentos: dict | None = None) -> d
     resposta = atendente.atender(nome, argumentos)
     assert resposta.erro, resposta.texto
     return json.loads(resposta.texto)
+
+
+def conferir_primeira_chamada(nome: str, resposta) -> None:
+    dados = json.loads(resposta.content[0].text)
+    assert dados
+    assert bool(resposta.is_error) is (nome in SO_COM_DADO_REAL)
+    assert dados.get("erro") == SO_COM_DADO_REAL.get(nome)
 
 
 def conversar(atendente: Atendente, roteiro, modo: str = "legacy"):

@@ -5,19 +5,20 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field, create_model
+from pydantic import Field, SkipValidation, create_model
 
 from src.config import carregar
 from src.conteudo.decompor import ESCAPE
 from src.conteudo.modelo import Bloco, Estrito
-from src.gerador.configuracao import ConfiguracaoGerador
+from src.gerador.configuracao import SlotListaTexto
 from src.gerador.esquema import esquema_dos_slots
+from src.gerador.resposta import itens_do_inventario
 from src.gerador.slots import redacao_para_slot
-from src.mcp_pleito.configuracao import ConfiguracaoAgente
+from src.mcp_pleito.contexto import Contexto, vaga_visivel
 from src.mcp_pleito.erros import ErroDaFerramenta, Falha, FerramentaNaoPermitida
-from src.mcp_pleito.fonte import FiltroDeVagas, FonteDeDados, VagaLida
-from src.mcp_pleito.privacidade import Mascara
-from src.padroes.configuracao import ConfiguracaoPadroes
+from src.mcp_pleito.fonte import FiltroDeVagas, VagaLida
+from src.mcp_pleito.privacidade import Mascara, trecho_dos_slots
+from src.mcp_pleito.proposta import propor_curriculo
 
 FERRAMENTAS_PERMITIDAS = (
     "listar_vagas",
@@ -25,6 +26,7 @@ FERRAMENTAS_PERMITIDAS = (
     "ler_blocos",
     "ler_padroes",
     "ler_curriculo",
+    "propor_curriculo",
 )
 MAIOR_ID = 2**63 - 1
 NOTA_MAXIMA = 100
@@ -39,19 +41,12 @@ class Assunto(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Contexto:
-    config: ConfiguracaoAgente
-    padroes: ConfiguracaoPadroes
-    gerador: ConfiguracaoGerador
-    fonte: FonteDeDados
-
-
-@dataclass(frozen=True, slots=True)
 class Ferramenta:
     nome: str
     entrada: type[Estrito]
     executar: Callable[[Contexto, Mascara, Estrito], dict]
     assunto: Assunto = Assunto.CURRICULO
+    escreve: bool = False
 
 
 def _entrada(contexto: Contexto, ferramenta: str, **campos: tuple) -> type[Estrito]:
@@ -128,17 +123,10 @@ def _listar_vagas(contexto: Contexto, mascara: Mascara, entrada: Estrito) -> dic
     return resposta
 
 
-def _vaga_visivel(contexto: Contexto, vaga_id: int) -> VagaLida:
-    vaga = contexto.fonte.vaga(vaga_id, contexto.config.limites.dias_max)
-    if vaga is None:
-        raise ErroDaFerramenta(Falha.VAGA_INEXISTENTE)
-    return vaga
-
-
 def _ler_vaga(contexto: Contexto, mascara: Mascara, entrada: Estrito) -> dict:
     limites = contexto.config.limites
     textos = contexto.config.textos
-    vaga = _vaga_visivel(contexto, entrada.vaga_id)
+    vaga = vaga_visivel(contexto, entrada.vaga_id)
     descricao = mascara.nao_confiavel(vaga.descricao, limites.descricao_max_chars)
     resposta = {
         "aviso": mascara.fixo(textos.aviso),
@@ -184,6 +172,11 @@ def _ler_blocos(contexto: Contexto, mascara: Mascara, entrada: Estrito) -> dict:
         "idioma": entrada.idioma,
         "blocos": [_bloco_visivel(bloco, entrada.idioma, campos) for bloco in blocos.blocos],
         "inventario": [item.tech for item in inventario.techs],
+        **{
+            nome: itens_do_inventario(inventario, declaracao.tipo_ancora)
+            for nome, declaracao in contexto.gerador.slots.items()
+            if isinstance(declaracao, SlotListaTexto)
+        },
         "equivalencias": [equivalencia.model_dump() for equivalencia in inventario.equivalencias],
     }
 
@@ -205,7 +198,7 @@ def _so_campos(valor: object, campos: frozenset[str]) -> object:
     return valor
 
 
-def _violacao_visivel(violacao: dict, contexto: Contexto) -> dict:
+def _violacao_visivel(violacao: dict, contexto: Contexto, slots: dict) -> dict:
     codigo = str(violacao.get("codigo") or violacao.get("regra") or "")
     visivel = {
         "codigo": codigo,
@@ -214,12 +207,13 @@ def _violacao_visivel(violacao: dict, contexto: Contexto) -> dict:
         "explicacao": contexto.gerador.laco.retorno.regras.get(codigo),
     }
     if visivel["regra"] in contexto.config.curriculo.regras_com_trecho:
-        visivel |= {nome: violacao.get(nome, "") for nome in ("detalhe", "trecho", "sugestao")}
+        visivel |= {nome: violacao.get(nome, "") for nome in ("detalhe", "sugestao")}
+        visivel["trecho"] = trecho_dos_slots(str(violacao.get("trecho", "")), slots)
     return visivel
 
 
 def _ler_curriculo(contexto: Contexto, mascara: Mascara, entrada: Estrito) -> dict:
-    vaga = _vaga_visivel(contexto, entrada.vaga_id)
+    vaga = vaga_visivel(contexto, entrada.vaga_id)
     gravado = contexto.fonte.curriculo(vaga.id)
     if gravado is None:
         raise ErroDaFerramenta(Falha.CURRICULO_INEXISTENTE)
@@ -244,7 +238,9 @@ def _ler_curriculo(contexto: Contexto, mascara: Mascara, entrada: Estrito) -> di
             for nome in nomes
             if nome in gravado.diferencas
         ],
-        "violacoes": [_violacao_visivel(violacao, contexto) for violacao in gravado.violacoes],
+        "violacoes": [
+            _violacao_visivel(violacao, contexto, gravado.slots) for violacao in gravado.violacoes
+        ],
     }
 
 
@@ -296,6 +292,19 @@ def ferramentas_do_pleito(contexto: Contexto) -> dict[str, Ferramenta]:
                 "ler_curriculo",
                 _entrada(contexto, "ler_curriculo", vaga_id=(identificador, ...)),
                 _ler_curriculo,
+            ),
+            Ferramenta(
+                "propor_curriculo",
+                _entrada(
+                    contexto,
+                    "propor_curriculo",
+                    vaga_id=(identificador, ...),
+                    familia=(Literal[tuple(contexto.padroes.foco_sobre)], ...),
+                    idioma=(Literal[tuple(idiomas)], ...),
+                    slots=(SkipValidation[esquema_dos_slots(contexto.gerador)], ...),
+                ),
+                propor_curriculo,
+                escreve=True,
             ),
         )
     )
