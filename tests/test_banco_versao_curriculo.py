@@ -69,10 +69,10 @@ def _comando_versao(
         """
         INSERT INTO pleito.versao_curriculo (
             vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
-            prompt_versao, modelo, origem
+            prompt_versao, modelo, origem, validacao
         )
         VALUES (%s, 'dados_ml_ia', 'pt', %s, 'cv.tex', 'cv.pdf', %s, %s, 'prompt-v1', 'modelo-x',
-                %s::pleito.origem_versao)
+                %s::pleito.origem_versao, '{"aprovado": true, "bloqueios": []}'::jsonb)
         RETURNING id
         """,
         (vaga_id, numero, _hash(vaga_id, numero), paginas, origem),
@@ -622,6 +622,7 @@ def test_vaga_so_vira_aprovada_com_aprovacao_valida_da_ultima_versao(transacao):
         "UPDATE pleito.aprovacao SET invalidada_em = now() WHERE id = %s",
         (aprovacao_v3,),
     )
+    _mudar_estado(transacao, vaga_id, "aguardando_aprovacao")
     with pytest.raises(psycopg.errors.Error):
         _mudar_estado(transacao, vaga_id, "aprovada")
 
@@ -742,6 +743,7 @@ def test_aprovacao_consumida_nao_basta_para_voltar_a_aprovada(transacao):
     v1 = _versao(transacao, vaga_id, 1)
     aprovacao_id = _aprovar(transacao, vaga_id, v1, 1)
     _consumir(transacao, aprovacao_id)
+    _mudar_estado(transacao, vaga_id, "aguardando_aprovacao")
     with pytest.raises(psycopg.errors.Error) as erro:
         _mudar_estado(transacao, vaga_id, "aprovada")
     assert "aprovacao" in str(erro.value)
@@ -1083,14 +1085,28 @@ def test_aprovacao_so_e_criada_depois_de_travar_a_vaga_e_ver_a_versao_nova(
     assert isinstance(aprovacao.erro, psycopg.errors.CheckViolation)
 
 
+def _rejeicao_sem_gatilho(conexao, vaga_id: int) -> None:
+    versao_id = _versao(conexao, vaga_id, 1)
+    with conexao.transaction(), conexao.cursor() as cursor:
+        cursor.execute("SET LOCAL session_replication_role = replica")
+        cursor.execute(
+            "INSERT INTO pleito.rejeicao_vaga (vaga_id, versao_id, motivo) VALUES (%s, %s, 'x')",
+            (vaga_id, versao_id),
+        )
+        cursor.execute("SET LOCAL session_replication_role = origin")
+
+
 TRANSICOES_VALIDAS = (
     ("descoberta", "triada"),
     ("triada", "pontuada"),
+    ("triada", "aguardando_aprovacao"),
+    ("pontuada", "aguardando_aprovacao"),
     ("pontuada", "variante_gerada"),
     ("variante_gerada", "aguardando_aprovacao"),
     ("aguardando_aprovacao", "rejeitada_pelo_filipe"),
     ("aprovada", "aguardando_aprovacao"),
     ("aprovada", "pendente"),
+    ("aprovada", "rejeitada_pelo_filipe"),
     ("aplicada_confirmada", "entrevista"),
     ("entrevista", "oferta"),
     ("oferta", "encerrada"),
@@ -1102,7 +1118,6 @@ TRANSICOES_RECUSADAS = (
     ("variante_gerada", "aprovada"),
     ("pontuada", "aprovada"),
     ("descoberta", "aprovada"),
-    ("triada", "aguardando_aprovacao"),
     ("aprovada", "aplicada_confirmada"),
     ("rejeitada_pelo_filipe", "aprovada"),
     ("encerrada", "aprovada"),
@@ -1115,6 +1130,8 @@ TRANSICOES_RECUSADAS = (
 @pytest.mark.parametrize(("origem", "destino"), TRANSICOES_VALIDAS)
 def test_transicao_prevista_na_maquina_de_estados_passa(transacao, origem, destino):
     vaga_id = _vaga(transacao, origem)
+    if destino == "rejeitada_pelo_filipe":
+        _rejeicao_sem_gatilho(transacao, vaga_id)
     como_dono(
         transacao,
         "UPDATE pleito.vaga SET estado = %s::pleito.estado_vaga WHERE id = %s",

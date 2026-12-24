@@ -407,9 +407,12 @@ def _candidatura(banco, vaga_id: int, plataforma: str) -> None:
         cursor.execute(
             """
             INSERT INTO pleito.versao_curriculo (
-                vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas
+                vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas, validacao
             )
-            VALUES (%s, 'backend_arquitetura', 'pt', 'x.tex', 'x.pdf', %s, 1)
+            VALUES (
+                %s, 'backend_arquitetura', 'pt', 'x.tex', 'x.pdf', %s, 1,
+                '{"aprovado": true, "bloqueios": []}'::jsonb
+            )
             RETURNING id
             """,
             (vaga_id, hashlib.sha256(b"pdf").digest()),
@@ -465,10 +468,21 @@ def _entrevista_da_empresa(sufixo: str, dominio: str, identificador: str = "m1")
     )
 
 
+def _por_no_estado_sem_gatilho(banco, vaga_id: int, estado: str) -> None:
+    with banco.cursor() as cursor:
+        cursor.execute("SET LOCAL session_replication_role = replica")
+        cursor.execute(
+            "UPDATE pleito.vaga SET estado = %s::pleito.estado_vaga WHERE id = %s",
+            (estado, vaga_id),
+        )
+    banco.commit()
+
+
 def _vaga_candidatada(banco, sufixo: str, estado: str) -> tuple[int, str]:
     empresa_id, nome = _empresa(banco, sufixo, None)
-    vaga_id = _vaga_da_empresa(banco, sufixo, estado, empresa_id)
+    vaga_id = _vaga_da_empresa(banco, sufixo, "aguardando_aprovacao", empresa_id)
     _candidatura(banco, vaga_id, "gupy")
+    _por_no_estado_sem_gatilho(banco, vaga_id, estado)
     return vaga_id, nome
 
 

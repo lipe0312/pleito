@@ -284,6 +284,38 @@ conectam ao banco.
   expirada, da ultima versao e com o hash dela (consumida nao basta: a aplicacao nao refaz sozinha
   o ciclo `aprovada` e `aguardando_aprovacao`), e `aplicada_*` exige candidatura da vaga. O teste confere que toda transicao de `config/eventos_email.yaml` esta na tabela.
 
+## Decisão por vaga
+
+`db/migrations/0009_decisao_por_vaga.sql` e `db/policies/0011_decisao_por_vaga.sql` (F5.2, F6.3 e
+F5.7). O painel não tem `UPDATE` em `vaga`: ele insere a decisão e o trigger muda o estado, sob a
+trava da linha da vaga.
+
+| Ação | O que o painel insere | O banco confere | Estado |
+| --- | --- | --- | --- |
+| aprovar | `aprovacao` | vaga aguardando ou aprovada, não descartada; nenhuma aprovação válida; `validacao.aprovado` verdadeiro e sem bloqueios; última versão e hash | `aguardando_aprovacao` vira `aprovada`; aprovada com aprovação vencida fica `aprovada` |
+| rejeitar | `rejeicao_vaga` (vaga, versão, motivo) | vaga aguardando, ou aprovada sem aprovação válida; última versão da própria vaga; motivo não vazio | `rejeitada_pelo_filipe` |
+| marcar aplicada (F6.3) | `aplicacao_manual` (pendência, aprovação) | pendência `gupy_manual` aberta; a aprovação informada é a válida da vaga | consome a aprovação, cria a candidatura, `aplicada_aguardando_confirmacao` |
+
+- Aprovação válida é a não invalidada, da última versão, e consumida ou não vencida. Cabe uma por vaga.
+- `rejeitada_pelo_filipe` só existe com linha em `rejeicao_vaga`, para qualquer papel. Ninguém tem
+  `UPDATE` nem `DELETE` nessa tabela.
+- Toda recusa de regra sai como `check_violation` ou `unique_violation`.
+- Versão nova em vaga `triada`, `pontuada` ou `variante_gerada`, não descartada, leva a
+  `aguardando_aprovacao` (gerador e agente; o chat só grava em vaga aguardando ou aprovada). Vaga
+  desses estados que já tinha versão antes da migration também vai para a fila.
+- Pedido de nova versão (`auditoria`, ação `pedir_refacao`) só entra pelo papel do painel, porque
+  cada um gasta modelo quando `make refazer-pedidos` roda. O nome em `ator` não basta: quem grava
+  escolhe. Dois pedidos da mesma vaga nunca rodam ao mesmo tempo.
+- A triagem ainda pontua a vaga que foi para aprovação só com a pré-nota, sem mudar o estado. Até lá
+  a tela Hoje, o resumo, `/aprovacoes` e o MCP chamam a nota de pré-nota.
+- `pendencia` ganhou RLS: o app abre qualquer categoria, o painel só `gupy_manual`, e pendência
+  resolvida não reabre. Há no máximo uma `gupy_manual` aberta por vaga.
+- O agente não toca em `pendencia`; `abrir_pendencia_do_agente(vaga, agente)` abre no máximo uma
+  `limite_do_agente` por vaga ainda não decidida.
+- `validacao` é o que quem grava a linha declara. O banco confere o conteúdo, não a origem: versão do
+  agente (F5.7) e do chat (F5.3) só pode levar o resultado do validador do pleito, pelo serviço de
+  `src/gerador/servico.py`.
+
 ## Agente pessoal: rodada, entrega e pedido
 
 `db/migrations/0006_origem_agente.sql`, `0007_agente_e_familias.sql` e
@@ -339,6 +371,8 @@ Todas verificadas contra um Postgres 16 real:
 - token de aprovacao expirado ou ja consumido nao pode ser consumido de novo
 - aprovacao invalidada por versao nova nao pode ser consumida (`aprovacao_consome`)
 - transicao de estado fora da maquina do plano 4.11 falha (`vaga_transicao_de_estado`)
+- vaga nao vira `aprovada` nem `rejeitada_pelo_filipe` sem a linha da decisao, e versao reprovada no
+  validador nao e aprovada (`db/migrations/0009_decisao_por_vaga.sql`)
 - o agente pessoal nao aprova, nao envia, nao le email e nao confirma o proprio pedido
   (`db/policies/0009_papel_agente.sql`)
 

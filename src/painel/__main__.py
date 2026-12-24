@@ -13,6 +13,8 @@ from src.calendar.agenda import Agenda
 from src.calendar.repositorio import CompromissosEmMemoria
 from src.config import carregar
 from src.painel.app import app, criar_app
+from src.painel.decisoes import FontesDeDecisao
+from src.painel.decisoes_ficticias import DecisoesFicticias
 from src.painel.ficticio import ConteudoFicticio, CurriculosFicticio
 from src.painel.repositorio import RepositorioFicticio
 
@@ -30,7 +32,9 @@ def main(argv: Sequence[str] = ()) -> None:
     if argumentos.ficticio is not None:
         agora = datetime.now(ZoneInfo(configuracao["fuso"]))
         repositorio = RepositorioFicticio.de_arquivo(argumentos.ficticio, agora)
+        decisoes = DecisoesFicticias.de_arquivo(argumentos.ficticio, agora)
         aplicacao = criar_app(
+            decisoes=FontesDeDecisao(decisoes, decisoes),
             repositorio=repositorio,
             curriculos=CurriculosFicticio.de_arquivo(argumentos.ficticio, agora),
             conteudo=ConteudoFicticio.de_arquivo(argumentos.ficticio),
