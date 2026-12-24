@@ -39,6 +39,7 @@ class VagaLida:
     justificativa: str | None
     alertas: tuple[str, ...]
     descricao: str = ""
+    pontuada: bool = True
 
 
 @dataclass(frozen=True, slots=True)

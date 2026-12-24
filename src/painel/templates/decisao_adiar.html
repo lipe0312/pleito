@@ -1,0 +1,5 @@
+<form class="decisao decisao--bloco" hx-post="{{rota}}" hx-target="#decisao" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <input type="hidden" name="versao_id" value="{{versao_id}}">
+  <button class="botao" type="submit">{{adiar}}</button>
+  <p class="efeito">{{efeito}}</p>
+</form>

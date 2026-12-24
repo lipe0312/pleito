@@ -106,9 +106,12 @@ def _versao(
         """
         INSERT INTO versao_curriculo (
             vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
-            origem, agente
+            origem, agente, validacao
         )
-        VALUES (%s, 'dados_ml_ia', 'pt', %s, 'cv.tex', 'cv.pdf', %s, %s, %s::origem_versao, %s)
+        VALUES (
+            %s, 'dados_ml_ia', 'pt', %s, 'cv.tex', 'cv.pdf', %s, %s, %s::origem_versao, %s,
+            '{"aprovado": true, "bloqueios": []}'::jsonb
+        )
         RETURNING id
         """,
         (vaga_id, numero, _hash(vaga_id or 0, numero), paginas, origem, agente),
@@ -424,7 +427,7 @@ def test_nome_de_agente_fora_do_formato_e_recusado(transacao, nome):
 def test_agente_propoe_em_vaga_ainda_nao_decidida(transacao, estado):
     vaga_id = _vaga(transacao, estado)
     assert _versao(transacao, vaga_id)
-    assert _estado(transacao, vaga_id) == estado
+    assert _estado(transacao, vaga_id) == "aguardando_aprovacao"
 
 
 @pytest.mark.parametrize(

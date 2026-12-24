@@ -119,6 +119,21 @@ stateDiagram-v2
 
 `N` continua a contagem entre execuções: refação nunca apaga tentativa anterior. Reaproveitar o PDF da família quando a diferença é pequena (plano 4.4.2) ainda não existe.
 
+### Pedidos de nova versão feitos no painel
+
+O painel não cria versão (ADR 0016): o botão "Pedir nova versão" só grava o pedido em `auditoria`
+(`pedir_refacao`). `make refazer-pedidos` lê os pedidos sem resposta e chama `refazer` com o papel
+app. Cada um termina como `refacao_atendida` ou `refacao_recusada`, com o motivo, e não roda de novo.
+Ele não faz parte da rotina diária: rodar é decisão sua, porque gasta modelo.
+
+| Situação | O pedido |
+| --- | --- |
+| versão nova gerada e validada | atendido |
+| vaga descartada, decidida ou inexistente; já há versão mais nova; limite de `laco.refacoes_max` | recusado, sem chamar o modelo |
+| nenhuma tentativa passou, ou a geração saiu igual à atual | recusado |
+| modelo desligado, sem orçamento, `sistema_ativo` desligada ou conteúdo ausente | continua na fila, com aviso |
+| erro inesperado | continua na fila; o comando sai com código 1. A tentativa já conta no limite |
+
 ## Serviço de versão (F5.5)
 
 `src/gerador/servico.py` é o único caminho que cria versão: laço, tela (F5.2), chat (F5.3) e agente (F5.7) passam por ele, e um teste de arquitetura falha se outro arquivo chamar `registrar_versao` ou tiver um `INSERT` em `versao_curriculo`. Quem monta, valida, corta e compila é `src/gerador/avaliador.py`, o mesmo para todos.
@@ -154,7 +169,8 @@ Códigos de recusa: os do validador (`V1` a `V25`, ou o nome da regra sem códig
 - **Trava**: `pg_advisory_lock` por vaga, em conexão própria, só durante a publicação. Vale entre processos e o Postgres solta se o processo cair. Os números saem em sequência.
 - **Tudo ou nada**: `registrar_versao`, os arquivos e só então o commit. Falha antes do commit desfaz a transação, devolve os arquivos da raiz ao que eram e apaga a tentativa da proposta. Recusa não deixa arquivo. Erro do banco sobe como exceção, por exemplo versão de agente em vaga fechada (`CheckViolation`). Limite conhecido: processo morto entre gravar os arquivos e o commit deixa os arquivos à frente do banco. A próxima publicação regrava os arquivos da raiz, mas a linha sem versão no banco continua em `historico.json`.
 - **Caminho no banco**: `vagas/ID/tentativas/N/cv.pdf`, que não muda depois; o `cv.pdf` da raiz é a cópia da última versão.
-- **Estado da vaga**: o serviço não muda `vaga.estado`. O estado é responsabilidade do banco: levar a vaga a `aguardando_aprovacao` quando nasce uma versão fica para um trigger na migration do F5.2, igual para gerador, chat e agente.
+- **Estado da vaga**: o serviço não muda `vaga.estado`. O banco leva a vaga `triada`, `pontuada` ou `variante_gerada` a `aguardando_aprovacao` quando nasce uma versão (`db/migrations/0009_decisao_por_vaga.sql`), igual para gerador e agente.
+- **Validação declarada**: o banco só aprova versão com `validacao.aprovado` verdadeiro e sem bloqueios, mas quem grava a linha declara esse valor. Requisito do F5.3 (chat) e do F5.7 (agente): `validacao` só pode vir do validador do pleito, por este serviço, nunca do texto do autor.
 
 - **Falha no próprio commit**: o Postgres pode ter aplicado antes do erro, e aí a versão existe e é a aprovável. Por isso `tentativas/N` fica, para o PDF dela nunca faltar; se o commit não valeu, sobra uma pasta órfã, inofensiva. Os arquivos da raiz e `historico.json` voltam à última versão confirmada, e o erro sobe. Repetir a mesma proposta, ou `make gerar`, resolve: se a versão está no banco, ela volta com `repetida=True` e a raiz é publicada a partir da tentativa dela; se não está, é criada. Até lá, quem precisa do PDF aprovável lê `caminho_pdf` do banco, não o `cv.pdf` da raiz.
 - **Refações ao mesmo tempo**: `refazer` lê e grava `refacoes` com a mesma trava, então duas não passam de `laco.refacoes_max` nem perdem a entrada uma da outra. A trava fica solta durante a chamada ao modelo.

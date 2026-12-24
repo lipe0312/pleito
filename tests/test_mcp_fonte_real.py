@@ -254,3 +254,25 @@ def test_curriculo_grande_ou_fora_do_formato_vira_erro_curto(tmp_path, banco_fal
         pasta / ARQUIVOS.validacao, ["x" * configuracao_agente().limites.json_max_bytes]
     )
     assert falhar(atendente, "ler_curriculo", {"vaga_id": 41})["erro"] == "dados_ilegiveis"
+
+
+@pytest.mark.parametrize(
+    ("estado", "motivos", "tipo"),
+    (
+        ("aguardando_aprovacao", [], "pre_nota"),
+        ("aprovada", [], "pre_nota"),
+        ("aguardando_aprovacao", [(41, "Cobre Python.", [])], "nota_final"),
+        ("triada", [(41, "Cobre Python.", [])], "pre_nota"),
+    ),
+)
+def test_sem_pontuacao_final_a_nota_e_pre_nota_em_qualquer_estado(
+    tmp_path, banco_falso, monkeypatch, estado, motivos, tipo
+):
+    linha = (*LINHA[:8], estado, *LINHA[9:], 1)
+    monkeypatch.setattr(
+        CursorFalso,
+        "fetchall",
+        lambda self: motivos if "motivo_da_nota" in self._sql else [linha],
+    )
+    vaga = responder(_atendente(tmp_path), "listar_vagas")["vagas"][0]
+    assert vaga["tipo_de_nota"] == tipo

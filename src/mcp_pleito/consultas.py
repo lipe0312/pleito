@@ -65,6 +65,7 @@ def _vaga(linha: tuple, motivos: dict, dia_de: DiaDe, descricao: str = "") -> Va
         justificativa=justificativa,
         alertas=alertas,
         descricao=descricao,
+        pontuada=linha[0] in motivos,
     )
 
 

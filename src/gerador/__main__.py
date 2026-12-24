@@ -62,6 +62,30 @@ def _resumo(resultado: ResultadoDoLaco, config: ConfiguracaoGerador) -> str:
     return "\n".join(linhas)
 
 
+def montar_pedido(
+    pasta_dados: Path,
+    ler_vaga: Callable[[], Vaga],
+    familia: str,
+    idioma: str,
+    config: ConfiguracaoGerador,
+) -> PedidoDeGeracao | None:
+    conteudo = configuracao_conteudo()
+    blocos = ler_blocos(pasta_dados, conteudo)
+    inventario = ler_inventario(pasta_dados, conteudo)
+    if blocos is None or inventario is None:
+        return None
+    return PedidoDeGeracao(
+        familia=familia,
+        idioma=idioma,
+        vaga=ler_vaga(),
+        blocos=blocos,
+        inventario=inventario,
+        travado=carregar_travado(pasta_dados, conteudo, config),
+        banco=carregar_banco(pasta_dados),
+        vocabulario=carregar_vocabulario(pasta_dados),
+    )
+
+
 def executar(
     argv: Sequence[str],
     pasta_dados: Path,
@@ -81,22 +105,12 @@ def executar(
     if not (familia and idioma):
         print("informe --familia e --idioma", file=sys.stderr)
         return 2
-    conteudo = configuracao_conteudo()
-    blocos = ler_blocos(pasta_dados, conteudo)
-    inventario = ler_inventario(pasta_dados, conteudo)
-    if blocos is None or inventario is None:
+    pedido = montar_pedido(
+        pasta_dados, lambda: carregar_vaga(argumentos.vaga), familia, idioma, config
+    )
+    if pedido is None:
         print("blocos ou inventario ausentes; rode make conteudo", file=sys.stderr)
         return 2
-    pedido = PedidoDeGeracao(
-        familia=familia,
-        idioma=idioma,
-        vaga=carregar_vaga(argumentos.vaga),
-        blocos=blocos,
-        inventario=inventario,
-        travado=carregar_travado(pasta_dados, conteudo, config),
-        banco=carregar_banco(pasta_dados),
-        vocabulario=carregar_vocabulario(pasta_dados),
-    )
     prefixo = f"{config.laco.pasta_vagas}/{argumentos.vaga}"
 
     def pendencia(categoria: str, detalhe: str, link: str) -> None:

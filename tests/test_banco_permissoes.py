@@ -236,8 +236,8 @@ def _preparar_aprovacao(banco, hash_aprovado: bytes | None = None) -> tuple[int,
         fonte_id = cursor.fetchone()[0]
         cursor.execute(
             """
-            INSERT INTO pleito.vaga (fonte_id, id_externo, url, titulo, hash_conteudo)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO pleito.vaga (fonte_id, id_externo, url, titulo, hash_conteudo, estado)
+            VALUES (%s, %s, %s, %s, %s, 'aguardando_aprovacao')
             RETURNING id
             """,
             (fonte_id, identificador, "https://example.invalid/vaga", "Teste", hash_pdf),
@@ -246,9 +246,12 @@ def _preparar_aprovacao(banco, hash_aprovado: bytes | None = None) -> tuple[int,
         cursor.execute(
             """
             INSERT INTO pleito.versao_curriculo (
-                vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas
+                vaga_id, familia, idioma, caminho_tex, caminho_pdf, hash_pdf, paginas, validacao
             )
-            VALUES (%s, 'dados_ml_ia', 'pt', 'teste.tex', 'teste.pdf', %s, 1)
+            VALUES (
+                %s, 'dados_ml_ia', 'pt', 'teste.tex', 'teste.pdf', %s, 1,
+                '{"aprovado": true, "bloqueios": []}'::jsonb
+            )
             RETURNING id
             """,
             (vaga_id, hash_pdf),

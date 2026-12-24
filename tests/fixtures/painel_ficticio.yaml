@@ -225,6 +225,52 @@ descartes:
   pais_fora_do_escopo: 12
   pre_nota_abaixo_do_minimo: 7
   duplicata: 3
+aprovacoes:
+  - id: 101
+    titulo: "Desenvolvedor Backend Junior"
+    empresa: "Oficina de Codigo"
+    fonte: Greenhouse
+    url: "https://boards.oficina-codigo.example/vagas/101"
+    nota: 91
+    estado: aguardando_aprovacao
+    justificativa: "Cobre Python, PostgreSQL e testes do anuncio."
+    alertas: []
+    versoes:
+      - {id: 1011, numero: 1, familia: backend_arquitetura, idioma: pt, origem: gerada, texto_pdf: ["Curriculo ficticio", "Vaga 101, versao 1"]}
+      - {id: 1012, numero: 2, familia: backend_arquitetura, idioma: pt, origem: agente, agente: agente-exemplo, texto_pdf: ["Curriculo ficticio", "Vaga 101, versao 2", "Dados de exemplo, sem pessoa real"]}
+    violacoes:
+      - {codigo: V20, regra: pontuacao, nivel: indicio, detalhe: "Bullet sem ponto final.", trecho: "Criou a API de pedidos", sugestao: "Termine o bullet com ponto."}
+    diff_familia:
+      base: "backend_arquitetura (pt)"
+      linhas:
+        - nome: projetos
+          saiu: ["projetos / proj_painel_exemplo / bullet_1: Montou o painel local com HTMX."]
+          entrou: ["projetos / proj_api_exemplo / bullet_2: Criou a API de pedidos com testes."]
+    diff_anterior:
+      base: v1
+      linhas:
+        - nome: sobre
+          saiu: ["sobre / texto: Desenvolvedor com foco em sistemas."]
+          entrou: ["sobre / texto: Desenvolvedor com foco em APIs e sistemas distribuidos."]
+    tentativas:
+      - {numero: 1, aprovado: false, bloqueios: [V10], custo_usd: "0.0140"}
+      - {numero: 2, aprovado: true, custo_usd: "0.0120"}
+  - id: 102
+    titulo: "<script>alert('vaga')</script>"
+    empresa: null
+    fonte: "<b>fonte</b>"
+    url: "javascript:alert(1)"
+    nota: 78
+    estado: aguardando_aprovacao
+    justificativa: "<img src=x onerror=alert(1)>"
+    alertas: [possivel_golpe]
+    versoes:
+      - {id: 1021, numero: 1, familia: backend_arquitetura, idioma: pt, origem: gerada, texto_pdf: ["Curriculo ficticio", "Vaga 102"]}
+    validacao: {aprovado: false, bloqueios: [V13], indicios: []}
+    violacoes:
+      - {codigo: V13, regra: copia_da_vaga, nivel: bloqueia, detalhe: "<script>alert('detalhe')</script>", trecho: "<img src=x onerror=alert(1)>", sugestao: "<b>reescreva</b>"}
+    tentativas:
+      - {numero: 1, aprovado: false, bloqueios: [V13], custo_usd: "0.0300"}
 entrevistas:
   - id: 301
     vaga_id: 10
