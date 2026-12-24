@@ -143,6 +143,13 @@ def test_versao_sem_validacao_gravada_nao_e_aprovada(mudanca):
     nada_mudou(bancada)
 
 
+def test_pedir_nova_versao_so_e_a_acao_principal_quando_nao_da_para_aprovar():
+    bloqueio = [{"codigo": "V10", "regra": "tecnologia", "nivel": "bloqueia"}]
+    botao = f'<button class="botao botao--primario" type="submit">{TEXTOS["refazer"]}</button>'
+    assert botao not in Bancada(dados_da_vaga()).cliente.get(ROTA).text
+    assert botao in Bancada(dados_da_vaga(violacoes=bloqueio)).cliente.get(ROTA).text
+
+
 def test_versao_com_bloqueio_nao_mostra_o_botao_de_aprovar():
     bancada = Bancada(
         dados_da_vaga(
