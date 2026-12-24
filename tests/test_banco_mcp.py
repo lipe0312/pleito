@@ -299,11 +299,6 @@ def _pedir_como_agente(conexao, vaga_id: int) -> None:
 
 
 def test_limite_abre_uma_pendencia_so_e_so_para_vaga_aberta(transacao):
-    [(funcao,)] = como(
-        transacao, None, "SELECT to_regproc('pleito.abrir_pendencia_do_agente')::text"
-    )
-    if funcao is None:
-        pytest.skip("a migration da pendencia do agente ainda nao existe")
     aberta, fechada = _vaga(transacao), _vaga(transacao, estado="encerrada")
     for vaga_id in (aberta, aberta, fechada):
         _pedir_como_agente(transacao, vaga_id)

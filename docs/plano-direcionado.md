@@ -219,9 +219,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   a família e a versão anterior, aprovar preso à versão e ao hash vistos, rejeitar e refazer com
   motivo, adiar; o banco muda o estado por trigger (migration `0009_decisao_por_vaga.sql`, policy
   `0011_decisao_por_vaga.sql`, que também trazem o SQL do F6.3 e a pendência do limite do agente);
-  pedidos de nova versão atendidos por `make refazer-pedidos`. Requisito aberto para F5.3 e F5.7:
-  `validacao` de versão do chat ou do agente só pode vir do validador do pleito, porque hoje quem
-  grava a linha declara o valor
+  pedidos de nova versão atendidos por `make refazer-pedidos`. Requisito aberto para F5.3:
+  `validacao` de versão do chat só pode vir do validador do pleito, porque quem grava a linha declara
+  o valor; no F5.7 ela já vem só de `src/gerador/servico.py`
 - [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
   Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
   prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
@@ -238,7 +238,7 @@ Legenda: [x] concluído e verificado, [ ] pendente.
 - [x] F5.7, `propor_curriculo` no servidor MCP: o agente manda os slots, o serviço do F5.5 confere,
   compila e grava versão de origem `agente`, ou devolve código, trecho e o que falta; só vaga visível e
   não aprovada, só com `sistema_ativo` ligado, com limite por vaga e por rodada em `config/agente.yaml`;
-  a pendência ao estourar o limite espera a função `abrir_pendencia_do_agente` no banco
+  estourar o limite da vaga abre uma pendência só (`abrir_pendencia_do_agente`, migration `0009`)
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
   F5.8 e F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
