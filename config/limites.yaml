@@ -1,6 +1,7 @@
 horarios:
   descoberta: "06:30"
   resumo_diario: "07:45"
+  backup: "08:15"
   email_intervalo_min: 30
   alertas_intervalo_min: 30
   monitor: "22:00"
@@ -28,6 +29,7 @@ retencao_dias:
   vaga_encerrada: 90
   campeao: -1
   captura_egress: 30
+  backup: 30
 
 rede:
   rps_por_dominio: 0.5
@@ -60,6 +62,9 @@ agendamento:
     alertas_coletar:
       comando: ["/usr/bin/make", "coletar-alertas"]
       intervalo: alertas_intervalo_min
+    backup:
+      comando: ["/usr/bin/make", "backup"]
+      horario: backup
     monitor:
       comando: ["/usr/bin/make", "monitor"]
       horario: monitor

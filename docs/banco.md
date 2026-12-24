@@ -183,6 +183,8 @@ a rotacao a senha nova autentica e a antiga passa a ser recusada.
 | master password do pgAdmin | seu gerenciador de senhas | fora da maquina |
 | token do Gmail (fase 1) | Keychain do macOS | login do Mac |
 
+A chave do backup (FM.2) fica no Keychain, serviço `pleito-backup`; ver "Backup e restauração".
+
 Regras: senha nunca em arquivo versionado, nem em exemplo; nunca em `export` no terminal, para
 nao cair no historico; nunca reaproveitada entre o cluster da materia e o do pleito.
 
@@ -195,7 +197,7 @@ nao cair no historico; nunca reaproveitada entre o cluster da materia e o do ple
 | `pleito_painel` | painel | select e escrita limitada a configuracao, respostas, aprovacao e flags |
 | `pleito_leitura` | consulta e metricas | apenas select |
 | `pleito_chat` | chat de edicao (sem login ainda) | le `vaga` e `versao_curriculo`; insere versao de origem `chat`; nunca toca aprovacao nem candidatura |
-| `pleito_agente` | agente pessoal por MCP | le `vaga`, `versao_curriculo`, rodada, entrega, o nome da empresa e da fonte e a flag `sistema_ativo`; insere versao de origem `agente`, rodada, entrega e pedido; nao atualiza nem apaga nada |
+| `pleito_agente` | agente pessoal por MCP | le `vaga`, `versao_curriculo`, rodada, entrega, o nome da empresa e da fonte e a flag `sistema_ativo` e a view `motivo_da_nota`; insere versao de origem `agente`, rodada, entrega e pedido; nao atualiza nem apaga nada |
 
 Fora o owner, nenhum desses papeis tem login direto (o do `pleito_chat` e a senha dele chegam com o
 item do chat). `pleito_agente_login` herda so `pleito_agente` e nasce desabilitado. Cada
@@ -282,6 +284,38 @@ conectam ao banco.
   expirada, da ultima versao e com o hash dela (consumida nao basta: a aplicacao nao refaz sozinha
   o ciclo `aprovada` e `aguardando_aprovacao`), e `aplicada_*` exige candidatura da vaga. O teste confere que toda transicao de `config/eventos_email.yaml` esta na tabela.
 
+## Decisão por vaga
+
+`db/migrations/0009_decisao_por_vaga.sql` e `db/policies/0011_decisao_por_vaga.sql` (F5.2, F6.3 e
+F5.7). O painel não tem `UPDATE` em `vaga`: ele insere a decisão e o trigger muda o estado, sob a
+trava da linha da vaga.
+
+| Ação | O que o painel insere | O banco confere | Estado |
+| --- | --- | --- | --- |
+| aprovar | `aprovacao` | vaga aguardando ou aprovada, não descartada; nenhuma aprovação válida; `validacao.aprovado` verdadeiro e sem bloqueios; última versão e hash | `aguardando_aprovacao` vira `aprovada`; aprovada com aprovação vencida fica `aprovada` |
+| rejeitar | `rejeicao_vaga` (vaga, versão, motivo) | vaga aguardando, ou aprovada sem aprovação válida; última versão da própria vaga; motivo não vazio | `rejeitada_pelo_filipe` |
+| marcar aplicada (F6.3) | `aplicacao_manual` (pendência, aprovação) | pendência `gupy_manual` aberta; a aprovação informada é a válida da vaga | consome a aprovação, cria a candidatura, `aplicada_aguardando_confirmacao` |
+
+- Aprovação válida é a não invalidada, da última versão, e consumida ou não vencida. Cabe uma por vaga.
+- `rejeitada_pelo_filipe` só existe com linha em `rejeicao_vaga`, para qualquer papel. Ninguém tem
+  `UPDATE` nem `DELETE` nessa tabela.
+- Toda recusa de regra sai como `check_violation` ou `unique_violation`.
+- Versão nova em vaga `triada`, `pontuada` ou `variante_gerada`, não descartada, leva a
+  `aguardando_aprovacao` (gerador e agente; o chat só grava em vaga aguardando ou aprovada). Vaga
+  desses estados que já tinha versão antes da migration também vai para a fila.
+- Pedido de nova versão (`auditoria`, ação `pedir_refacao`) só entra pelo papel do painel, porque
+  cada um gasta modelo quando `make refazer-pedidos` roda. O nome em `ator` não basta: quem grava
+  escolhe. Dois pedidos da mesma vaga nunca rodam ao mesmo tempo.
+- A triagem ainda pontua a vaga que foi para aprovação só com a pré-nota, sem mudar o estado. Até lá
+  a tela Hoje, o resumo, `/aprovacoes` e o MCP chamam a nota de pré-nota.
+- `pendencia` ganhou RLS: o app abre qualquer categoria, o painel só `gupy_manual`, e pendência
+  resolvida não reabre. Há no máximo uma `gupy_manual` aberta por vaga.
+- O agente não toca em `pendencia`; `abrir_pendencia_do_agente(vaga, agente)` abre no máximo uma
+  `limite_do_agente` por vaga ainda não decidida.
+- `validacao` é o que quem grava a linha declara. O banco confere o conteúdo, não a origem: versão do
+  agente (F5.7) e do chat (F5.3) só pode levar o resultado do validador do pleito, pelo serviço de
+  `src/gerador/servico.py`.
+
 ## Agente pessoal: rodada, entrega e pedido
 
 `db/migrations/0006_origem_agente.sql`, `0007_agente_e_familias.sql` e
@@ -305,6 +339,9 @@ porque o Postgres nao deixa usa-lo na transacao que o cria.
   nao pode fazer isso.
 - Toda escrita do agente gera, por trigger, uma linha em `auditoria` com ator `agente:<nome>`. O
   papel nao le nem escreve `auditoria`.
+- `motivo_da_nota` (view, `db/migrations/0008_motivo_da_nota.sql` e `db/policies/0010_motivo_da_nota.sql`,
+  F5.6) mostra ao agente so vaga, motivo e alertas da pontuacao mais recente. Roda com o dono do banco
+  e `security_barrier`; nenhuma outra linha ou campo da auditoria sai por ela.
 - `historico_versao_curriculo` ganhou `agente` e `entregue_em`.
 - As familias do banco sao as de `foco_sobre` em `config/padroes_curriculo.yaml`. Na migracao,
   `backend` vira `backend_arquitetura`, `dados` e `ia` viram `dados_ml_ia`, `fullstack` vira
@@ -334,8 +371,69 @@ Todas verificadas contra um Postgres 16 real:
 - token de aprovacao expirado ou ja consumido nao pode ser consumido de novo
 - aprovacao invalidada por versao nova nao pode ser consumida (`aprovacao_consome`)
 - transicao de estado fora da maquina do plano 4.11 falha (`vaga_transicao_de_estado`)
+- vaga nao vira `aprovada` nem `rejeitada_pelo_filipe` sem a linha da decisao, e versao reprovada no
+  validador nao e aprovada (`db/migrations/0009_decisao_por_vaga.sql`)
 - o agente pessoal nao aprova, nao envia, nao le email e nao confirma o proprio pedido
   (`db/policies/0009_papel_agente.sql`)
+
+## Backup e restauração
+
+`make backup` grava `dados/backup/pleito-AAAAMMDD-HHMMSS.dump.enc` e depois apaga os vencidos.
+O `pg_dump` (formato custom) roda dentro do container e vai por pipe para o `/usr/bin/openssl`:
+o dump nunca toca o disco sem criptografia. O arquivo usa AES-256-CBC com PBKDF2 e leva um
+HMAC-SHA256 no fim, conferido antes de decifrar; arquivo alterado, truncado ou de outra chave é
+recusado. O nome final só aparece depois de os dois processos terminarem bem (temporário, fsync
+e rename), com permissão 600 numa pasta 700. Caminhos, container e textos em
+`config/backup.yaml`. Precisa do Docker de pé.
+
+### Primeira vez: criar a chave
+
+```bash
+make backup-chave
+```
+
+Cria uma chave aleatória no Keychain (serviço `pleito-backup`, conta `chave`). Recusa se já
+existir uma chave e também se já houver backup em `dados/backup/`: chave nova não abre backup
+antigo. Se a chave se perdeu, mova os arquivos para outra pasta antes. A chave não vai para
+arquivo, log nem argumento de processo.
+
+**Sem a chave, o backup não volta.** Se o disco morrer, o Keychain vai junto. Logo depois de
+criar, abra o app Acesso às Chaves, procure `pleito-backup`, mostre a senha e guarde uma cópia
+no seu gerenciador de senhas. Num Mac novo, devolva a mesma chave com o comando abaixo, que
+pergunta o valor sem deixá-lo no histórico:
+
+```bash
+security add-generic-password -s pleito-backup -a chave -w
+```
+
+### Testar o backup (não recupera o banco pleito)
+
+O comando abaixo só prova que o arquivo volta. Ele não recupera nem altera o banco `pleito`, e
+recuperar esse banco a partir de um backup ainda não tem comando.
+
+```bash
+make backup-restaurar
+make backup-restaurar ARGS="--arquivo dados/backup/pleito-20300101-081500.dump.enc"
+```
+
+Sem `--arquivo`, usa o backup íntegro mais recente. Cria um banco descartável
+`pleito_restauracao_<hex>`, restaura, mostra o total de linhas por tabela e apaga o banco. O
+comando recusa o banco `pleito` e qualquer nome fora desse padrão, e só apaga o que ele mesmo
+criou. SIGTERM e SIGHUP durante o teste também apagam o banco
+descartável; um `kill -9` ou o Mac desligando no meio pode deixar um `pleito_restauracao_<hex>`
+com cópia dos dados, que você apaga pelo pgAdmin. Num cluster
+novo, rode `make banco` e `make migrar` antes, porque os papéis não entram no dump.
+
+### Retenção
+
+`retencao_dias.backup` em `config/limites.yaml` (-1 guarda tudo). A idade vem do nome do
+arquivo. Só é apagado arquivo comum com o nome exato do padrão, direto em `dados/backup/`, cujo
+selo confere com a chave atual; symlink, subpasta e outros nomes ficam. Vencido corrompido ou
+de outra chave também fica, e sai à mão. O backup íntegro mais recente nunca é apagado, e
+backup que falhou não apaga nada.
+
+Os backups ficam só neste Mac. Copie `dados/backup/` para outro lugar e guarde a chave separada
+dos arquivos. Sem essa cópia, um disco morto leva tudo.
 
 ## Desligar
 

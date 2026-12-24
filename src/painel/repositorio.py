@@ -15,7 +15,6 @@ from src.triagem.contratos import SEPARADOR_DETALHE
 from src.triagem.repositorio import ACAO_PONTUACAO, ENTIDADE
 
 COMPONENTE = "painel"
-ESTADO_TRIADA = "triada"
 
 SQL_EVENTOS_DO_DIA = """
 SELECT ev.id, v.titulo, e.nome, ev.tipo, ev.remetente, ev.autenticado, ev.fila, ev.recebido_em
@@ -124,7 +123,7 @@ def _resultado_gravado(resultado: object) -> tuple[str | None, tuple[str, ...]]:
 
 
 def _vaga_do_banco(linha: tuple) -> VagaDoDia:
-    *campos, nota, estado, senioridade, modelo, local, pais, resultado = linha
+    *campos, nota, _, senioridade, modelo, local, pais, resultado = linha
     id_vaga, titulo, empresa, alvo, fonte, url = campos
     justificativa, alertas = _resultado_gravado(resultado)
     return VagaDoDia(
@@ -135,7 +134,7 @@ def _vaga_do_banco(linha: tuple) -> VagaDoDia:
         fonte=fonte,
         url=url,
         nota=int(nota),
-        pontuada=estado != ESTADO_TRIADA,
+        pontuada=resultado is not None,
         senioridade=senioridade,
         modelo=modelo,
         local=local,

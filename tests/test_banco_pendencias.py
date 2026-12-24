@@ -1,13 +1,29 @@
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi.testclient import TestClient
 
-from src.pendencias.leitura import MateriaisBanco
+from src.config import carregar
+from src.painel import decisoes_banco
+from src.painel.app import _fontes_de_decisao, criar_app
+from src.painel.decisoes import AprovacaoFeita
+from src.painel.decisoes_banco import RepositorioBancoDecisoes
+from src.painel.ficticio import ConteudoFicticio
+from src.painel.repositorio import RepositorioFicticio
+from src.pendencias import aprovacao
+from src.pendencias.leitura import MateriaisBanco, RegistroRecusado
 from src.pendencias.regra import criar_pendencias_gupy
+
+TEXTOS = carregar("pendencias")["textos"]
+AGORA = datetime.now(ZoneInfo(carregar("painel")["fuso"]))
 
 
 @pytest.fixture
@@ -50,8 +66,10 @@ def _versao(conexao, vaga_id: int, numero: int = 1) -> tuple[int, bytes]:
         conexao,
         """
         INSERT INTO pleito.versao_curriculo
-            (vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas)
-        VALUES (%s, 'backend_arquitetura', 'pt', %s, 'cv.tex', 'cv.pdf', %s, 1)
+            (vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
+             validacao)
+        VALUES (%s, 'backend_arquitetura', 'pt', %s, 'cv.tex', 'cv.pdf', %s, 1,
+                '{"aprovado": true, "bloqueios": []}'::jsonb)
         RETURNING id
         """,
         (vaga_id, numero, marca),
@@ -91,7 +109,6 @@ def _aprovada(conexao, fonte: str = "gupy") -> tuple[int, int, int, bytes]:
     vaga_id = _vaga(conexao, fonte, "aguardando_aprovacao")
     versao = _versao(conexao, vaga_id)
     aprovacao_id = _aprovar(conexao, vaga_id, versao)
-    _mudar_estado(conexao, vaga_id, "aprovada")
     return vaga_id, aprovacao_id, versao[0], versao[1]
 
 
@@ -172,7 +189,6 @@ def _invalidada(conexao, vaga_id: int, aprovacao_id: int, versao_id: int, marca:
 def _versao_superada(conexao, vaga_id: int, aprovacao_id: int, versao_id: int, marca: bytes):
     nova = _versao(conexao, vaga_id, 2)
     segunda = _aprovar(conexao, vaga_id, nova)
-    _mudar_estado(conexao, vaga_id, "aprovada")
     _executar(conexao, "DELETE FROM pleito.aprovacao WHERE id = %s", (segunda,))
     _executar(
         conexao,
@@ -254,3 +270,139 @@ def test_painel_le_o_material_com_so_respostas_aprovadas(transacao):
     assert material.aprovacao_id == aprovacao_id
     assert (material.estado_vaga, material.tem_candidatura) == ("aprovada", False)
     assert [r.resposta for r in material.respostas if r.pergunta.startswith(sufixo)] == ["aprovada"]
+
+
+class _PdfDaVaga:
+    def __init__(self) -> None:
+        self.conteudo = b""
+
+    def curriculos(self) -> list:
+        return []
+
+    def pdf(self, tipo: str, ident: str) -> bytes:
+        return self.conteudo
+
+
+@pytest.fixture
+def caminho(transacao, monkeypatch):
+    componentes: list[str] = []
+
+    @contextmanager
+    def conectar(componente):
+        with transacao.transaction():
+            _papel(transacao, f"pleito_{componente}")
+            componentes.append(componente)
+            yield _Emprestada(transacao)
+            _papel(transacao, None)
+
+    monkeypatch.setattr(decisoes_banco, "conectar", conectar)
+    monkeypatch.setattr(aprovacao, "conectar", conectar)
+    pdf = _PdfDaVaga()
+    materiais = MateriaisBanco(conectar)
+    cliente = TestClient(
+        criar_app(
+            repositorio=RepositorioFicticio.de_dados({}, AGORA),
+            curriculos=pdf,
+            conteudo=ConteudoFicticio.de_dados({}),
+            pendencias=materiais,
+        ),
+        base_url=f"http://127.0.0.1:{carregar('painel')['porta']}",
+    )
+    return cliente, materiais, pdf, componentes
+
+
+def _aprovada_pelo_painel(conexao, pdf: _PdfDaVaga) -> tuple[int, int, int]:
+    vaga_id = _vaga(conexao, "gupy", "triada")
+    pdf.conteudo = f"%PDF-1.4 ficticio {vaga_id}".encode()
+    marca = hashlib.sha256(pdf.conteudo).digest()
+    _papel(conexao, "pleito_app")
+    versao_id = _um(
+        conexao,
+        """
+        INSERT INTO pleito.versao_curriculo
+            (vaga_id, familia, idioma, numero, caminho_tex, caminho_pdf, hash_pdf, paginas,
+             validacao)
+        VALUES (%s, 'backend_arquitetura', 'pt', 1, 'cv.tex', 'cv.pdf', %s, 1,
+                '{"aprovado": true, "bloqueios": []}'::jsonb)
+        RETURNING id
+        """,
+        (vaga_id, marca),
+    )
+    _papel(conexao, None)
+    assert _estado(conexao, vaga_id) == "aguardando_aprovacao"
+    expira_em = AGORA + timedelta(days=1)
+    aprovacao_id = RepositorioBancoDecisoes().aprovar(
+        vaga_id, versao_id, marca, expira_em, {"por": "teste"}
+    )
+    feita = AprovacaoFeita(vaga_id, versao_id, aprovacao_id, marca.hex(), expira_em)
+    _fontes_de_decisao(False, lambda: AGORA).depois_de_aprovar(feita)
+    pendencia_id = _um(
+        conexao, "SELECT id FROM pleito.pendencia WHERE vaga_id = %s", (vaga_id,)
+    )
+    return vaga_id, aprovacao_id, pendencia_id
+
+
+def _enviar_aplicada(cliente: TestClient, pendencia_id: int, aprovacao_id: int):
+    cabecalho = carregar("painel")["csrf_cabecalho"]
+    pagina = cliente.get(f"/pendencias/{pendencia_id}").text
+    token = re.search(rf'"{cabecalho}": "([^"]+)"', pagina).group(1)
+    return cliente.post(
+        f"/pendencias/{pendencia_id}/aplicada",
+        headers={cabecalho: token},
+        data={"aprovacao_id": str(aprovacao_id)},
+    )
+
+
+def test_da_aprovacao_ao_registro_de_aplicada_com_os_papeis_certos(transacao, caminho):
+    cliente, materiais, pdf, componentes = caminho
+    vaga_id, aprovacao_id, pendencia_id = _aprovada_pelo_painel(transacao, pdf)
+
+    material = materiais.material(pendencia_id)
+    primeira = _enviar_aplicada(cliente, pendencia_id, aprovacao_id)
+
+    assert (material.aprovacao_id, material.estado_vaga) == (aprovacao_id, "aprovada")
+    assert primeira.status_code == 200
+    assert TEXTOS["acoes"]["aplicada"] in html.unescape(primeira.text)
+    assert _estado(transacao, vaga_id) == "aplicada_aguardando_confirmacao"
+    assert _candidaturas(transacao, vaga_id) == 1
+    assert set(componentes) == {"painel"}
+    with pytest.raises(RegistroRecusado) as recusa:
+        materiais.marcar_aplicada(pendencia_id, aprovacao_id)
+    assert recusa.value.chave == "ja_resolvida"
+    segunda = cliente.post(
+        f"/pendencias/{pendencia_id}/aplicada",
+        headers={carregar("painel")["csrf_cabecalho"]: _token(cliente)},
+        data={"aprovacao_id": str(aprovacao_id)},
+    )
+    assert segunda.status_code == 409
+    assert TEXTOS["acoes"]["ja_resolvida"] in html.unescape(segunda.text)
+    assert _candidaturas(transacao, vaga_id) == 1
+
+
+def _token(cliente: TestClient) -> str:
+    cabecalho = carregar("painel")["csrf_cabecalho"]
+    return re.search(rf'"{cabecalho}": "([^"]+)"', cliente.get("/projetos").text).group(1)
+
+
+def test_aprovacao_vencida_entre_abrir_e_clicar_e_recusada_com_explicacao(transacao, caminho):
+    cliente, materiais, pdf, _ = caminho
+    vaga_id, aprovacao_id, pendencia_id = _aprovada_pelo_painel(transacao, pdf)
+    pagina = cliente.get(f"/pendencias/{pendencia_id}").text
+    assert f"/pendencias/{pendencia_id}/aplicada" in pagina
+    token = _token(cliente)
+    _vencida(transacao, vaga_id, aprovacao_id, 0, b"")
+
+    resposta = cliente.post(
+        f"/pendencias/{pendencia_id}/aplicada",
+        headers={carregar("painel")["csrf_cabecalho"]: token},
+        data={"aprovacao_id": str(aprovacao_id)},
+    )
+
+    assert resposta.status_code == 409
+    assert TEXTOS["sem_aprovacao"] in html.unescape(resposta.text)
+    with pytest.raises(RegistroRecusado) as recusa:
+        materiais.marcar_aplicada(pendencia_id, aprovacao_id)
+    assert recusa.value.chave == "recusada"
+    assert _candidaturas(transacao, vaga_id) == 0
+    assert _estado(transacao, vaga_id) == "aprovada"
+

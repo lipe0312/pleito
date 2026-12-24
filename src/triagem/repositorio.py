@@ -37,23 +37,39 @@ SELECT {COLUNAS} {ORIGEM}
 WHERE NOT (v.estado = 'descoberta' AND v.motivo_descarte IS NULL)
 ORDER BY v.id
 """
+SEM_PONTUACAO_FINAL = """NOT EXISTS (
+      SELECT 1 FROM auditoria au
+      WHERE au.entidade = 'vaga' AND au.acao = 'pontuacao_final' AND au.entidade_id = v.id::text
+  )"""
 SQL_AGUARDANDO = f"""
 SELECT {COLUNAS}, v.nota {ORIGEM}
-WHERE v.estado = 'triada' AND v.motivo_descarte IS NULL
+WHERE v.estado IN ('triada', 'aguardando_aprovacao') AND v.nota IS NOT NULL
+  AND v.motivo_descarte IS NULL AND {SEM_PONTUACAO_FINAL}
   AND (%(ids)s::bigint[] IS NULL OR v.id = ANY(%(ids)s))
 ORDER BY v.id
 """
 SQL_DESCARTAR = """
-UPDATE vaga SET motivo_descarte = %s, nota = %s
-WHERE id = %s AND estado IN ('descoberta', 'triada') AND motivo_descarte IS NULL
+UPDATE vaga AS v SET motivo_descarte = %s, nota = %s
+WHERE v.id = %s AND v.estado IN ('descoberta', 'triada', 'aguardando_aprovacao')
+  AND v.motivo_descarte IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM auditoria au
+      WHERE au.entidade = 'vaga' AND au.acao = 'pontuacao_final' AND au.entidade_id = v.id::text
+  )
 """
 SQL_TRIAR = """
 UPDATE vaga SET estado = 'triada', nota = %s
 WHERE id = %s AND estado = 'descoberta' AND motivo_descarte IS NULL
 """
 SQL_PONTUAR = """
-UPDATE vaga SET estado = 'pontuada', nota = %s
-WHERE id = %s AND estado = 'triada' AND motivo_descarte IS NULL
+UPDATE vaga AS v
+SET estado = CASE WHEN v.estado = 'triada' THEN 'pontuada'::estado_vaga ELSE v.estado END,
+    nota = %s
+WHERE v.id = %s AND v.estado IN ('triada', 'aguardando_aprovacao') AND v.motivo_descarte IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM auditoria au
+      WHERE au.entidade = 'vaga' AND au.acao = 'pontuacao_final' AND au.entidade_id = v.id::text
+  )
 """
 SQL_CACHE = """
 SELECT depois -> 'resultado' FROM auditoria

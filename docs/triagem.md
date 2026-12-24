@@ -20,6 +20,8 @@ da pontuação final usa modelo.
 5. **Fila diária.** As que passaram ficam `triada` com a pré-nota em `vaga.nota`. Vão ao modelo as
    `vagas_pre_pontuadas_max` de maior pré-nota. O resto continua `triada` e entra na disputa na
    rodada seguinte.
+   Vaga que ganhou currículo antes da nota final já está em `aguardando_aprovacao` e continua
+   na disputa; a pontuação grava a nota sem mudar o estado, e até lá ela aparece como pré-nota.
 6. **Pontuação final** (tier forte, tarefa `pontuacao_final`): prompt de `prompts/pontuar_vaga.md`,
    texto da vaga limpo (HTML, caracteres invisíveis), cortado em `descricao_max_chars` e entre as
    marcações de texto não confiável. Resposta em JSON estrito do plano 4.3. Vaga `pontuada` guarda a

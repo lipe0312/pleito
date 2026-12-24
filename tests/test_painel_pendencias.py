@@ -8,13 +8,17 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from apoio_painel_decisao import Bancada
 from apoio_painel_telas import AGORA, FIXTURE, ORIGEM, com_token, relogio
 from fastapi.testclient import TestClient
 
 from src.config import carregar
-from src.painel.app import criar_app
+from src.painel import __main__ as principal
+from src.painel.app import _fontes_de_decisao, criar_app
+from src.painel.decisoes import AprovacaoFeita
 from src.painel.ficticio import ConteudoFicticio, CurriculosFicticio
 from src.painel.repositorio import RepositorioFicticio
+from src.pendencias import aprovacao
 from src.pendencias.leitura import (
     MateriaisBanco,
     MateriaisFicticios,
@@ -24,6 +28,7 @@ from src.pendencias.leitura import (
 )
 
 CONFIG = carregar("pendencias")
+AVISOS = carregar("painel")["textos"]["aprovacao"]["avisos"]
 TEXTOS = CONFIG["textos"]
 PDF = b"%PDF-1.4 ficticio"
 ATAQUE = "<script>alert(1)</script>"
@@ -564,3 +569,61 @@ def test_banco_le_a_aprovacao_o_estado_e_a_candidatura():
     )
     assert "FROM pleito.candidatura" in cursor.comandos[0]
 
+
+def test_no_modo_real_aprovar_cria_a_pendencia_da_vaga_aprovada(monkeypatch):
+    pedidas: list[int] = []
+    monkeypatch.setattr(
+        "src.painel.app.criar_pendencia_apos_aprovacao", lambda vaga_id: pedidas.append(vaga_id)
+    )
+    feita = AprovacaoFeita(42, 1, 5, "ab", AGORA)
+
+    _fontes_de_decisao(False, relogio).depois_de_aprovar(feita)
+
+    assert pedidas == [42]
+
+
+def test_falha_ao_criar_a_pendencia_avisa_e_nao_desfaz_a_aprovacao(monkeypatch):
+    def sem_banco(componente):
+        raise psycopg.OperationalError("detalhe interno")
+
+    monkeypatch.setattr(aprovacao, "conectar", sem_banco)
+    bancada = Bancada(depois_de_aprovar=_fontes_de_decisao(False, relogio).depois_de_aprovar)
+
+    resposta = bancada.aprovar()
+
+    assert resposta.status_code == 200
+    assert bancada.estado() == "aprovada"
+    assert AVISOS["passo_seguinte_falhou"] in resposta.text
+    assert "detalhe interno" not in resposta.text
+
+
+def test_aprovar_no_painel_ficticio_nao_toca_no_banco(monkeypatch):
+    servidos: list = []
+    tocados: list[str] = []
+
+    def proibido(*args, **kwargs):
+        tocados.append("banco")
+        raise AssertionError("o modo ficticio nao usa banco")
+
+    monkeypatch.setattr(principal.uvicorn, "run", lambda aplicacao, **_: servidos.append(aplicacao))
+    monkeypatch.setattr(psycopg, "connect", proibido)
+    principal.main(["--ficticio", str(FIXTURE)])
+    cliente = TestClient(servidos[0], base_url=ORIGEM)
+    cabecalhos = com_token(cliente)
+    fila = cliente.get("/aprovacoes").text
+
+    for vaga in re.findall(r'href="/aprovacoes/(\d+)"', fila):
+        pagina = cliente.get(f"/aprovacoes/{vaga}").text
+        if f'hx-post="/aprovacoes/{vaga}/aprovar"' not in pagina:
+            continue
+        campos = dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', pagina))
+        resposta = cliente.post(
+            f"/aprovacoes/{vaga}/aprovar", headers=cabecalhos, data=campos | {"confirmo": "sim"}
+        )
+        break
+    else:
+        pytest.fail("a fixture nao tem vaga aprovavel")
+
+    assert resposta.status_code == 200
+    assert AVISOS["passo_seguinte_falhou"] not in resposta.text
+    assert tocados == []

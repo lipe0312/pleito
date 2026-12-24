@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 PIP := .venv/bin/pip
 
-.PHONY: setup banco banco-status banco-baixo pgadmin-container migrar psql senha-banco senha-app senha-rotacionar testes testes-banco auditoria painel painel-ficticio lint viabilidade limpar gmail-autorizar conteudo gmail-organizar coletar-alertas resumo conteudo-sincronizar conteudo-aprovar avaliar validador-dados validador-calibrar gerar
+.PHONY: setup banco banco-status banco-baixo pgadmin-container migrar psql senha-banco senha-app senha-rotacionar testes testes-banco auditoria painel painel-ficticio lint viabilidade limpar gmail-autorizar conteudo gmail-organizar coletar-alertas resumo conteudo-sincronizar conteudo-aprovar avaliar validador-dados validador-calibrar gerar refazer-pedidos
 
 setup:
 	/opt/homebrew/bin/python3.11 -m venv .venv || python3.11 -m venv .venv
@@ -53,7 +53,7 @@ testes:
 	$(PY) -m pytest -m "not rede and not navegador and not latex"
 
 testes-banco:
-	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_pendencias.py
+	PLEITO_TEST_DATABASE=1 $(PY) -m pytest tests/test_banco_permissoes.py tests/test_banco_vagas.py tests/test_banco_eventos_email.py tests/test_banco_triagem.py tests/test_banco_versao_curriculo.py tests/test_banco_painel_hoje.py tests/test_banco_agente.py tests/test_banco_entrevista.py tests/test_banco_backup.py tests/test_banco_servico_versao.py tests/test_banco_mcp.py tests/test_banco_decisao.py tests/test_banco_pendencias.py
 
 testes-todos:
 	$(PY) -m pytest
@@ -64,6 +64,13 @@ painel:
 painel-ficticio:
 	$(PY) -m src.painel --ficticio tests/fixtures/painel_ficticio.yaml
 
+.PHONY: mcp mcp-ficticio
+mcp:
+	@$(PY) -m src.mcp_pleito $(ARGS)
+
+mcp-ficticio:
+	@$(PY) -m src.mcp_pleito --ficticio tests/fixtures/agente_ficticio.yaml
+
 lint:
 	.venv/bin/ruff check .
 
@@ -72,6 +79,10 @@ auditoria:
 
 gmail-autorizar:
 	$(PY) scripts/autorizar_gmail.py
+
+.PHONY: calendar-autorizar
+calendar-autorizar:
+	$(PY) -m src.calendar.autorizar
 
 .PHONY: descobrir
 descobrir:
@@ -110,6 +121,16 @@ agendamento-plist:
 monitor:
 	$(PY) -m src.agendamento.monitor $(ARGS)
 
+.PHONY: backup backup-chave backup-restaurar
+backup:
+	$(PY) -m src.backup
+
+backup-chave:
+	$(PY) -m src.backup criar-chave
+
+backup-restaurar:
+	$(PY) -m src.backup restaurar $(ARGS)
+
 avaliar:
 	@test -n "$(TIER)" || (echo "use: make avaliar TIER=forte [ARGS=--real]" && exit 2)
 	$(PY) -m src.avaliacao --tier $(TIER) $(ARGS)
@@ -127,6 +148,9 @@ gerar:
 	if [ -n "$$IDIOMA" ]; then argumentos+=(--idioma "$$IDIOMA"); fi; \
 	if [ -n "$${MOTIVO+x}" ]; then argumentos+=(--refazer "$$MOTIVO"); fi; \
 	$(PY) -m src.gerador "$${argumentos[@]}"
+
+refazer-pedidos:
+	$(PY) -m src.gerador.refazer_pedidos
 
 viabilidade:
 	$(PY) -m viabilidade.cli veredito

@@ -163,6 +163,11 @@ class ConfiguracaoLaco(Estrito):
     retorno: Retorno
 
 
+class ConfiguracaoProposta(Estrito):
+    marcas_de_latex: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
+    prefixo_temporario: str = Field(pattern=r"^\.[a-z-]+$")
+
+
 class EspacoVertical(Estrito):
     de: str = Field(pattern=MEDIDA_EM_MM)
     para: str = Field(pattern=MEDIDA_EM_MM)
@@ -190,6 +195,7 @@ class ConfiguracaoGerador(Estrito):
     sem_ia: ConfiguracaoSemIa
     compilacao: Compilacao
     laco: ConfiguracaoLaco
+    proposta: ConfiguracaoProposta
     corte: ConfiguracaoCorte
 
     @model_validator(mode="after")

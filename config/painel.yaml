@@ -85,6 +85,8 @@ http:
     pdf_indisponivel: pdf nao disponivel
     pdf_nao_encontrado: pdf nao encontrado
     corpo_grande: corpo grande demais
+    pdf_de_outra_versao: pdf de outra versao
+    acao_desconhecida: acao desconhecida
 classe_da_decisao:
   aprovada: ok
   rejeitada: neutro
@@ -112,9 +114,45 @@ curriculos:
     sem_validacao: atencao
     sem_versao: neutro
 
+aprovacao:
+  rota: /aprovacoes
+  validade_horas: 48
+  limite: 100
+  ator: painel
+  estados_na_fila: [aguardando_aprovacao, aprovada]
+  erros_que_mantem_o_formulario:
+    - sem_confirmacao
+    - sem_confirmacao_rejeitar
+    - motivo_vazio
+    - motivo_longo
+    - refacao_ja_pedida
+    - refacoes_esgotadas
+  erros_que_voltam_para_a_fila: [fora_da_fila, vaga_inexistente]
+  status:
+    vaga_inexistente: 404
+    versao_mudou: 409
+    pdf_diferente: 409
+    com_bloqueio: 409
+    sem_validacao: 409
+    sem_confirmacao: 422
+    sem_confirmacao_rejeitar: 422
+    banco_sem_migracao: 409
+    motivo_vazio: 422
+    motivo_longo: 422
+    ja_aprovada: 409
+    fora_da_fila: 409
+    estado_mudou: 409
+    estado_nao_mudou: 409
+    refacoes_esgotadas: 409
+    refacao_ja_pedida: 409
+    falha_banco: 409
+    falha_dados: 409
+
 navegacao:
   - {chave: hoje, rota: /hoje, rotulo: Hoje}
+  - {chave: aprovacoes, rota: /aprovacoes, rotulo: Aprovar}
   - {chave: candidaturas, rota: /candidaturas, rotulo: Candidaturas}
+  - {chave: entrevistas, rota: /entrevistas, rotulo: Entrevistas}
   - {chave: curriculos, rota: /curriculos, rotulo: Currículos}
   - {chave: projetos, rota: /projetos, rotulo: Projetos}
 
@@ -288,3 +326,91 @@ textos:
       ja_decidida: "Esta sugestão já foi decidida. Recarregue a página."
       projeto_nao_aprovado: "Aprove antes o projeto desta tecnologia."
       invalida: "Não consegui registrar a decisão. Confira os arquivos em dados/conteudo e tente de novo."
+  vaga_nao_encontrada:
+    titulo: Vaga sem currículo para decidir
+    corpo: "Essa vaga não existe ou ainda não tem currículo. Volte para a fila e escolha uma."
+  aprovacao:
+    titulo: Aprovar currículos
+    fila: Esperando sua decisão
+    sem_vagas: "Nenhuma vaga esperando sua decisão. Elas aparecem aqui quando um currículo é gerado para a vaga."
+    voltar: Voltar para a fila
+    recarregar: Recarregar a vaga
+    ir_para_decisao: Ir para a decisão
+    rotulo_nota: nota
+    sem_nota: sem
+    nota: "Nota {nota}"
+    rotulo_pre_nota: pré-nota
+    pre_nota: "Pré-nota {nota}"
+    meta_versao: "v{numero}, {familia} ({idioma})"
+    origem: {gerada: Gerada, refeita: Refeita, chat: Chat, agente: "Agente {agente}"}
+    selo_aprovada: Aprovada
+    selo_adiada: Adiada
+    selo: {com_bloqueio: Com bloqueio, pdf_diferente: PDF de outra versão, sem_validacao: Sem validação}
+    pdf: PDF
+    titulo_pdf: "PDF da versão {numero}"
+    abrir_pdf: Abrir o PDF em outra aba
+    pdf_indisponivel: "O PDF em dados/vagas não é o desta versão, então não dá para mostrar."
+    diff_familia: Mudou em relação à família
+    diff_anterior: Mudou em relação à versão anterior
+    base_familia: "Comparado com a família {base}."
+    base_anterior: "Comparado com a {base}."
+    sem_familia: "Sem comparação: falta o currículo da família ou o texto desta versão em dados/. Confira o PDF."
+    sem_anterior: Primeira versão desta vaga.
+    sem_slots: "Sem comparação: falta em dados/vagas o texto de uma das duas versões. Confira o PDF."
+    sem_mudanca: Nenhuma diferença no texto.
+    regras: Regras do validador
+    sem_regras: "Não há resultado do validador para o PDF desta versão em dados/vagas."
+    tentativas: Tentativas
+    sem_tentativas: Nenhuma tentativa gravada em dados/vagas.
+    tentativa: "Tentativa {numero}"
+    tentativa_passou: Passou nas regras
+    tentativa_recusada: "Recusada: {codigos}"
+    tentativa_sem_resultado: Sem resultado gravado
+    sem_codigo: sem código
+    custo: "US$ {valor}"
+    versoes: Versões
+    sua_decisao: Sua decisão
+    aprovar: Aprovar esta versão
+    confirmacao: "Conferi o PDF da versão {numero} e libero este arquivo para a vaga."
+    efeito_aprovar: "Vale {horas} horas e só para este arquivo. Nada é enviado por esta tela."
+    rejeitar: Rejeitar a vaga
+    motivo_rejeitar: Motivo da rejeição
+    efeito_rejeitar: "A vaga sai da fila e não dá para desfazer por esta tela."
+    refazer: Pedir nova versão
+    motivo_refazer: O que mudar
+    efeito_refazer: "O pedido fica registrado e nada é gerado agora. A versão nova aparece aqui depois que você rodar make refazer-pedidos. Restam {restantes} de {maximo} pedidos."
+    sem_refacoes: "Limite de {maximo} pedidos de nova versão atingido. Aprove, rejeite ou adie a vaga."
+    confirmacao_rejeitar: "Confirmo que a vaga sai da fila e não volta."
+    pedido_anterior: "Já pedido para esta versão: {motivo}"
+    adiar: Decidir depois
+    efeito_adiar: A vaga continua na fila, marcada como adiada.
+    aprovacao_vencida: "A aprovação anterior venceu. Aprove de novo para liberar o arquivo ou rejeite a vaga."
+    ja_aprovada: "Esta versão já está aprovada e vale até {expira}. Nada foi enviado por esta tela."
+    fora_da_fila: "Esta vaga não está mais esperando decisão. Volte para a fila para ver as que estão abertas."
+    feito:
+      aprovar: "Versão aprovada por {por} em {quando}. Vale até {expira}. Nada foi enviado."
+      rejeitar: "Vaga rejeitada por {por} em {quando}: {motivo}"
+      refazer: "Pedido de nova versão registrado em {quando}: {motivo}"
+      adiar: "Adiada em {quando}. A vaga continua na fila."
+    avisos:
+      passo_seguinte_falhou: "A aprovação foi gravada, mas o passo seguinte falhou. Veja o log do painel."
+      refacao_nao_iniciada: "O pedido foi registrado, mas a geração não começou. Veja o log do painel."
+    erros:
+      vaga_inexistente: "Essa vaga não existe mais ou ficou sem currículo."
+      versao_mudou: "A versão mudou desde que você abriu a tela. Recarregue e confira o PDF novo."
+      pdf_diferente: "O PDF em dados/vagas não é o desta versão. Recarregue e, se continuar, gere o currículo de novo."
+      com_bloqueio: "Esta versão tem regra bloqueando e não pode ser aprovada. Peça uma nova versão."
+      sem_validacao: "Esta versão não tem validação completa e não pode ser aprovada. Gere o currículo de novo."
+      sem_confirmacao: Marque que conferiu o PDF antes de aprovar.
+      motivo_vazio: Escreva o motivo antes de enviar.
+      motivo_longo: "O motivo passou de {max} caracteres. Encurte e envie de novo."
+      sem_confirmacao_rejeitar: Marque a confirmação antes de rejeitar a vaga.
+      banco_sem_migracao: "O banco não está atualizado para esta decisão, então nada foi gravado. Rode make migrar e recarregue a página."
+      ja_aprovada: "Esta versão já está aprovada e vale até {expira}. Nada foi enviado por esta tela."
+      fora_da_fila: "Esta vaga não está mais esperando decisão. Volte para a fila para ver as que estão abertas."
+      estado_mudou: A vaga mudou enquanto você decidia. Recarregue a tela.
+      estado_nao_mudou: "O banco não mudou o estado da vaga, então nada foi gravado. Rode make migrar e recarregue."
+      falha_banco: "Não consegui gravar no banco, então nada foi registrado. Confira com make banco-status."
+      falha_dados: "Não consegui ler os arquivos em dados/, então nada foi registrado. Confira os arquivos e recarregue a página."
+      refacoes_esgotadas: "Limite de {maximo} pedidos de nova versão atingido. Aprove, rejeite ou adie a vaga."
+      refacao_ja_pedida: "Você já pediu uma nova versão a partir desta. Aprove, rejeite ou adie a vaga enquanto isso."

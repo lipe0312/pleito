@@ -12,14 +12,21 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from src.calendar.agenda import Agenda
 from src.config import carregar
 from src.db.conexao import ConfiguracaoBancoInvalida
 from src.painel.conteudo import DecisaoRecusada, RepositorioArquivosConteudo, RepositorioConteudo
 from src.painel.curriculos import RepositorioArquivosCurriculos, RepositorioCurriculos
+from src.painel.decisoes import FontesDeDecisao
+from src.painel.decisoes_banco import RepositorioBancoDecisoes
+from src.painel.decisoes_ficticias import DecisoesFicticias
+from src.painel.material_da_vaga import MaterialEmArquivos
 from src.painel.repositorio import RepositorioBanco, RepositorioFicticio, RepositorioLeitura
+from src.painel.rotas_decisao import registrar_rotas_de_decisao
 from src.painel.seguranca import ProtecaoPainel, gerar_token
 from src.painel.telas import Contexto, pagina_candidaturas, pagina_erro, pagina_hoje
 from src.painel.telas_curriculos import pagina_curriculo, pagina_curriculos
+from src.painel.telas_entrevista import registrar_entrevistas
 from src.painel.telas_pendencias import registrar_rotas as registrar_pendencias
 from src.painel.telas_projetos import (
     item_decidido,
@@ -27,6 +34,7 @@ from src.painel.telas_projetos import (
     pagina_projetos,
     texto_da_decisao,
 )
+from src.pendencias.aprovacao import criar_pendencia_apos_aprovacao
 from src.pendencias.leitura import MateriaisBanco, RepositorioMateriais
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
@@ -52,12 +60,25 @@ async def _campos(requisicao: Request, limite: int) -> dict[str, str]:
     return {nome: valores[0] for nome, valores in lidos.items()}
 
 
+def _fontes_de_decisao(ficticio: bool, agora: Callable[[], datetime]) -> FontesDeDecisao:
+    if ficticio:
+        ficticias = DecisoesFicticias(agora())
+        return FontesDeDecisao(ficticias, ficticias)
+    return FontesDeDecisao(
+        RepositorioBancoDecisoes(),
+        MaterialEmArquivos(),
+        depois_de_aprovar=lambda feita: criar_pendencia_apos_aprovacao(feita.vaga_id),
+    )
+
+
 def criar_app(
     repositorio: RepositorioLeitura | None = None,
     relogio: Callable[[], datetime] | None = None,
     curriculos: RepositorioCurriculos | None = None,
     conteudo: RepositorioConteudo | None = None,
     pendencias: RepositorioMateriais | None = None,
+    decisoes: FontesDeDecisao | None = None,
+    agenda: Agenda | None = None,
 ) -> FastAPI:
     configuracao = carregar("painel")
     token = gerar_token(configuracao["token_bytes"])
@@ -210,6 +231,23 @@ def criar_app(
         _campos,
         CorpoGrande,
     )
+    async def formulario(requisicao: Request) -> dict[str, str] | Response:
+        try:
+            return await _campos(requisicao, configuracao["corpo_max_bytes"])
+        except CorpoGrande:
+            return PlainTextResponse(
+                mensagens["corpo_grande"], status_code=configuracao["http"]["status_corpo_grande"]
+            )
+
+    registrar_rotas_de_decisao(
+        aplicacao,
+        decisoes if decisoes is not None else _fontes_de_decisao(ficticio, agora),
+        contexto,
+        formulario,
+    )
+    if agenda is None:
+        agenda = Agenda.ficticia() if ficticio else Agenda.do_banco()
+    registrar_entrevistas(aplicacao, agenda, contexto)
 
     aplicacao.add_middleware(ProtecaoPainel, token=token)
     return aplicacao

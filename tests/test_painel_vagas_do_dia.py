@@ -432,3 +432,10 @@ def test_vaga_que_avancou_mantem_nota_final_motivo_e_alerta(monkeypatch, estado)
     assert vaga.justificativa == "Motivo gravado"
     assert vaga.alertas == ("possivel_golpe",)
     assert ") a ON true" in abertas[0][1].consultas[0][0]
+
+
+@pytest.mark.parametrize("estado", ("aguardando_aprovacao", "aprovada"))
+def test_vaga_que_avancou_sem_pontuacao_final_continua_pre_nota(monkeypatch, estado):
+    ligar(monkeypatch, [linha_do_banco(estado, None)])
+    vaga = RepositorioBanco().vagas_do_dia(*intervalo_do_dia(AGORA), 3).vagas[0]
+    assert not vaga.pontuada

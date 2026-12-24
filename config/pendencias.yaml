@@ -47,7 +47,7 @@ textos:
     motivo_vazio: Escreva o motivo antes de descartar.
     motivo_longo: "O motivo passou de {max} caracteres. Encurte e envie de novo."
     ja_resolvida: "Esta pendência já foi resolvida. Volte para Hoje para ver as que estão abertas."
-    recusada: "Não registrei: a aprovação venceu ou o currículo mudou. Recarregue a página."
+    recusada: "Não registrei: a aprovação venceu, o currículo mudou ou a vaga saiu de aprovada. Recarregue a página para ver qual."
     indisponivel: "Não registrei: o banco não respondeu, então nada foi gravado. Rode make banco-status e tente de novo."
     curriculo_mudou: "Não registrei: o currículo aprovado mudou depois que você abriu a página. Recarregue. Se você anexou o PDF antigo na Gupy, não registre este: descarte a pendência com esse motivo."
     descarte_mudou: "Não descartei: a aprovação mudou depois que você abriu a página. Recarregue e descarte de novo, se ainda quiser."

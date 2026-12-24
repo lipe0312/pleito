@@ -184,6 +184,9 @@ Legenda: [x] concluído e verificado, [ ] pendente.
 - [x] F1.8, painel recusa Host fora de `config/painel.yaml` (DNS rebinding), põe CSP estrita e
   cabeçalhos de segurança em toda resposta, exige token CSRF por header em toda ação que escreve,
   recusa websocket e escapa texto externo (ADR 0023)
+- [x] F8.1, tela `/entrevistas` e `src/calendar/`: evento na agenda própria com um clique, só para
+  entrevista autenticada, fora de fila e com data extraída por regra (`src/email/entrevista.py`); token
+  próprio `calendar.events`, trava no cliente HTTP, sem convidado; simulação até o M12 (`docs/fluxos.md`, U2)
 - [x] F1.9, `make gmail-organizar` grava um `evento_email` por mensagem relevante antes de
   rotular e arquivar (`src/email/registro.py`, `vinculo.py`): transação única por rodada, cursor só
   avança depois do commit, banco fora do ar falha a rodada sem perder mensagem e a seguinte
@@ -212,6 +215,26 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
+- [x] F5.2, aprovação por vaga no painel (`/aprovacoes`, `src/painel/decisoes.py`): PDF, diff contra
+  a família e a versão anterior, aprovar preso à versão e ao hash vistos, rejeitar e refazer com
+  motivo, adiar; o banco muda o estado por trigger (migration `0009_decisao_por_vaga.sql`, policy
+  `0011_decisao_por_vaga.sql`, que também trazem o SQL do F6.3 e a pendência do limite do agente);
+  pedidos de nova versão atendidos por `make refazer-pedidos`. Requisito aberto para F5.3 e F5.7:
+  `validacao` de versão do chat ou do agente só pode vir do validador do pleito, porque hoje quem
+  grava a linha declara o valor
+- [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
+  Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
+  prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
+  resumo (`docs/banco.md`)
+- [x] F5.5, `src/gerador/servico.py`: único caminho que cria versão, usado pelo laço e pronto para tela,
+  chat e agente; confere slots por schema, blocos, inventário e LaTeX antes de compilar, monta, valida
+  e corta pelo `src/gerador/avaliador.py`, publica arquivos e `versao_curriculo` juntos com trava por
+  vaga no Postgres; proposta repetida devolve a versão que existe; `make gerar` registra a versão;
+  o estado da vaga fica com o banco (F5.2)
+- [x] F5.6, servidor MCP local só de leitura (`src/mcp_pleito/`, `make mcp`, `make mcp-ficticio`, limites
+  em `config/agente.yaml`): `listar_vagas`, `ler_vaga`, `ler_blocos`, `ler_padroes` e `ler_curriculo`
+  por stdio, com varredura de contato em toda resposta e a view `motivo_da_nota` (migration
+  `0008_motivo_da_nota.sql`, policy `0010_motivo_da_nota.sql`); escrita fica no F5.7 a F5.9
 - [ ] Agentes pessoais por MCP (ADR 0027 e 0028, `docs/agentes-mcp.md`): F2.9 e F4.10 primeiro, depois
   F5.5 a F5.9 com o Claude local, F5.10 para o Muse e F5.11 para o ChatGPT
 - [ ] Fase 1 a Fase 9 e monitor de disponibilidade
@@ -381,11 +404,11 @@ a Gupy, uma pendência manual com link, PDF e respostas prontas para copiar.
 mais token, numa vaga que o Filipe escolher.
 **Pronta quando:** um submit real autorizado prova que a página de confirmação é detectável.
 
-**Feito (F6.3, parcial):** pendência `gupy_manual` com link, PDF aprovado e respostas para copiar,
-criada por `make pendencias-gupy` (ou `VAGA=ID`), sem acesso à Gupy. A vaga segue `aprovada`:
-`pendente` sem candidatura faria o banco recusar o email de confirmação. Marcar como
-aplicada à mão e descartar estão na tela; o registro de aplicada depende da migration de
-`aplicacao_manual`.
+**Feito (F6.3):** aprovar em `/aprovacoes` uma vaga da Gupy cria a pendência `gupy_manual` (ou
+`make pendencias-gupy [VAGA=ID]`), com link, PDF aprovado e respostas para copiar, sem acesso à
+Gupy. "Já apliquei" grava em `aplicacao_manual`, e o banco consome a aprovação, cria a
+candidatura manual e leva a vaga a `aplicada_aguardando_confirmacao`; o email de confirmação segue
+o fluxo do F1.2. Descartar pede motivo e não muda aprovação nem vaga.
 
 ### Fases 7 a 9
 
