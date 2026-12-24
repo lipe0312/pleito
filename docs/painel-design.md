@@ -161,6 +161,18 @@ mostra o quadro vazio.
   "nenhuma vaga") e o comando sai com código 4. `make resumo` segue em dry-run, agora lendo o banco
   com o papel da aplicação; a contagem manual `--prontas` saiu.
 
+## Pendência da Gupy (implementado no F6.3)
+
+- **Quando nasce:** ao aprovar em `/aprovacoes` uma vaga da Gupy; se esse passo falhar, a aprovação fica e a tela avisa, e `make pendencias-gupy` cria depois.
+- **Rotas:** `/pendencias/<id>` (material), `/pendencias/<id>/pdf` (baixa o PDF), `POST /pendencias/<id>/aplicada` e `POST /pendencias/<id>/descartar`. Na tela Hoje, a pendência `gupy_manual` ganha o link "Ver material".
+- **Ordem da tela:** vaga (link externo com domínio), currículo aprovado, respostas.
+- **PDF:** vem de `dados/` pelo caminho do F3.4 e só é oferecido quando o SHA-256 é o da aprovação válida (última versão, não vencida, não consumida). O arquivo baixado chama `curriculo.pdf`. Sem aprovação, sem arquivo ou com hash diferente, a tela mostra o aviso e nenhum link.
+- **Respostas:** só as aprovadas de `resposta_banco`, no idioma da versão aprovada e na família dela (ou sem família). Botão "Copiar" por resposta, `static/copiar.js`, sem CDN e sem script inline.
+- **Já apliquei:** fecha e abre em `details`, diz o efeito e confirma com um botão; só aparece com o PDF conferido, e o servidor confere de novo antes de gravar. Não envia nada: o painel insere em `aplicacao_manual` (pendência e aprovação) e o banco faz o resto (migration `0009_decisao_por_vaga.sql`).
+- **Descartar:** pede motivo, resolve a pendência e audita; aprovação e vaga não mudam, e a mesma aprovação não recria a pendência.
+- **Presa ao que está na tela:** os dois formulários levam o `aprovacao_id` exibido; se mudou, o POST recusa. Vaga fora de `aprovada` ou com candidatura não mostra "Já apliquei". O foco vai para o resultado ou, no 422, para o motivo (`autofocus`).
+- **Resposta das ações:** trecho trocado no lugar, com 409 (já resolvida, recusada ou banco fora) ou 422 (motivo).
+
 ## Aprovação por vaga (implementado no F5.2)
 
 - **Rotas:** `/aprovacoes` (fila), `/aprovacoes/<vaga>` (decisão), `/pdf/aprovacao/<vaga>/<versao>` e

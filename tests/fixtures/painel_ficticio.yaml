@@ -46,6 +46,13 @@ pendencias:
     empresa: "Oficina de Codigo"
     dias_atras: 0
     hora: "08:30"
+  - id: 3
+    categoria: "gupy_manual"
+    detalhe: "Aplique na Gupy à mão com o material pronto."
+    vaga: "Desenvolvedor Backend Junior"
+    empresa: "Empresa Exemplo"
+    dias_atras: 0
+    hora: "09:30"
 candidaturas:
   - id: 10
     titulo: "Estagio em Engenharia de Software"
@@ -225,6 +232,22 @@ descartes:
   pais_fora_do_escopo: 12
   pre_nota_abaixo_do_minimo: 7
   duplicata: 3
+materiais_de_pendencia:
+  - id: 3
+    vaga_id: 101
+    titulo: "Desenvolvedor Backend Junior"
+    empresa: "Empresa Exemplo"
+    url: "https://empresa-exemplo.example/jobs/101"
+    respostas:
+      - {id: 1, pergunta: "Por que esta vaga?", resposta: "Resposta ficticia de exemplo.\nSegunda linha."}
+      - {id: 2, pergunta: "<script>alert('pergunta')</script>", resposta: "<img src=x onerror=alert(1)>"}
+  - id: 4
+    vaga_id: 101
+    titulo: "Vaga com PDF trocado"
+    empresa: null
+    url: "javascript:alert(1)"
+    pdf_confere: false
+    respostas: []
 aprovacoes:
   - id: 101
     titulo: "Desenvolvedor Backend Junior"

@@ -27,12 +27,15 @@ from src.painel.seguranca import ProtecaoPainel, gerar_token
 from src.painel.telas import Contexto, pagina_candidaturas, pagina_erro, pagina_hoje
 from src.painel.telas_curriculos import pagina_curriculo, pagina_curriculos
 from src.painel.telas_entrevista import registrar_entrevistas
+from src.painel.telas_pendencias import registrar_rotas as registrar_pendencias
 from src.painel.telas_projetos import (
     item_decidido,
     item_sugestao,
     pagina_projetos,
     texto_da_decisao,
 )
+from src.pendencias.aprovacao import criar_pendencia_apos_aprovacao
+from src.pendencias.leitura import MateriaisBanco, RepositorioMateriais
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
 FALHAS_DE_LEITURA = (psycopg.Error, ConfiguracaoBancoInvalida)
@@ -61,7 +64,11 @@ def _fontes_de_decisao(ficticio: bool, agora: Callable[[], datetime]) -> FontesD
     if ficticio:
         ficticias = DecisoesFicticias(agora())
         return FontesDeDecisao(ficticias, ficticias)
-    return FontesDeDecisao(RepositorioBancoDecisoes(), MaterialEmArquivos())
+    return FontesDeDecisao(
+        RepositorioBancoDecisoes(),
+        MaterialEmArquivos(),
+        depois_de_aprovar=lambda feita: criar_pendencia_apos_aprovacao(feita.vaga_id),
+    )
 
 
 def criar_app(
@@ -69,6 +76,7 @@ def criar_app(
     relogio: Callable[[], datetime] | None = None,
     curriculos: RepositorioCurriculos | None = None,
     conteudo: RepositorioConteudo | None = None,
+    pendencias: RepositorioMateriais | None = None,
     decisoes: FontesDeDecisao | None = None,
     agenda: Agenda | None = None,
 ) -> FastAPI:
@@ -214,6 +222,15 @@ def criar_app(
             motivo,
         )
 
+    registrar_pendencias(
+        aplicacao,
+        pendencias if pendencias is not None else MateriaisBanco(),
+        dados_de_curriculos,
+        contexto,
+        FALHAS_DE_LEITURA,
+        _campos,
+        CorpoGrande,
+    )
     async def formulario(requisicao: Request) -> dict[str, str] | Response:
         try:
             return await _campos(requisicao, configuracao["corpo_max_bytes"])

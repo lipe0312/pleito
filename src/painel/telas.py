@@ -119,6 +119,18 @@ def _item_evento(evento: EventoDoDia) -> HtmlSeguro:
 def _item_pendencia(pendencia: PendenciaAberta) -> HtmlSeguro:
     configuracao = carregar("painel")
     momento = momento_local(pendencia.criada_em)
+    material = carregar("pendencias")
+    if pendencia.categoria == material["categoria"]:
+        return renderizar(
+            modelo("item_pendencia_material.html"),
+            iso=momento.isoformat(),
+            quando=momento.strftime(configuracao["formato_data"]),
+            categoria=material["textos"]["rotulo"],
+            detalhe=pendencia.detalhe,
+            meta=juntar_meta(pendencia.vaga, pendencia.empresa),
+            rota=f"{material['rota']}/{pendencia.id}",
+            abrir=material["textos"]["abrir_material"],
+        )
     return renderizar(
         modelo("item_pendencia.html"),
         iso=momento.isoformat(),
