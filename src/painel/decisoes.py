@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from src.config import carregar
+from src.db.pedidos_refacao import ACAO_PEDIR as ACAO_REFAZER
 from src.gerador.configuracao import configuracao_gerador
 from src.painel.curriculos import LinhaDeDiff, Violacao
 
@@ -20,7 +21,6 @@ REJEITADA = "rejeitada_pelo_filipe"
 
 ACAO_APROVAR = "aprovar_vaga"
 ACAO_REJEITAR = "rejeitar_vaga"
-ACAO_REFAZER = "pedir_refacao"
 ACAO_ADIAR = "adiar_vaga"
 
 
@@ -63,6 +63,7 @@ class VagaEmDecisao:
     versoes: tuple[Versao, ...]
     aprovacao_expira_em: datetime | None
     pedidos: tuple[Pedido, ...]
+    pontuada: bool = True
 
     @property
     def aprovacao_valida(self) -> bool:
@@ -86,6 +87,7 @@ class VagaNaFila:
     alertas: tuple[str, ...]
     validacao: Mapping[str, object]
     com_bloqueio: bool = False
+    pontuada: bool = True
 
 
 @dataclass(frozen=True, slots=True)

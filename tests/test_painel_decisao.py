@@ -793,7 +793,7 @@ def test_efeito_de_refazer_diz_quando_a_versao_nova_aparece():
     trecho = formulario(Bancada().cliente.get(ROTA).text, "refazer")
 
     assert "IA roda" not in trecho
-    assert "A versão nova aparece aqui quando o currículo for gerado de novo" in trecho
+    assert "A versão nova aparece aqui depois que você rodar make refazer-pedidos" in trecho
 
 
 def test_recusa_por_aprovacao_que_ja_sumiu_nao_mostra_prazo_vazio(monkeypatch):
@@ -809,3 +809,24 @@ def test_recusa_por_aprovacao_que_ja_sumiu_nao_mostra_prazo_vazio(monkeypatch):
     assert resposta.status_code == 409
     assert TEXTOS["erros"]["estado_mudou"] in resposta.text
     assert "vale até" not in resposta.text
+
+
+def test_nota_sem_pontuacao_final_aparece_como_pre_nota_na_fila_e_na_vaga():
+    bancada = Bancada(dados_da_vaga(pontuada=False, justificativa=None, nota=64))
+    aviso = carregar("painel")["textos"]["hoje"]["motivo_pre_nota"]
+
+    fila = bancada.cliente.get("/aprovacoes").text
+    pagina = bancada.cliente.get(ROTA).text
+
+    assert '<span class="nota__tipo">pré-nota</span>' in fila
+    assert 'class="nota nota--pre"' in fila
+    assert "Pré-nota 64" in pagina
+    assert "Nota 64" not in pagina
+    assert aviso in pagina
+
+
+def test_nota_final_continua_sendo_chamada_de_nota():
+    bancada = Bancada()
+
+    assert '<span class="nota__tipo">nota</span>' in bancada.cliente.get("/aprovacoes").text
+    assert "Nota 86" in bancada.cliente.get(ROTA).text

@@ -110,6 +110,7 @@ class DecisoesFicticias:
             versoes=tuple(versoes),
             aprovacao_expira_em=None,
             pedidos=(),
+            pontuada=bruta.get("pontuada", True),
         )
 
     def listar(self) -> list[VagaNaFila]:
@@ -130,6 +131,7 @@ class DecisoesFicticias:
                 adiada=Pedido(ACAO_ADIAR, vaga.versoes[-1].id, "") in vaga.pedidos,
                 alertas=vaga.alertas,
                 validacao=vaga.versoes[-1].validacao,
+                pontuada=vaga.pontuada,
             )
             for vaga in self._vagas.values()
             if vaga.estado in estados

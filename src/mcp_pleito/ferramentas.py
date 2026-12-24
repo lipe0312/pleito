@@ -85,7 +85,7 @@ def _motivo(contexto: Contexto, mascara: Mascara, vaga: VagaLida, pre_nota: bool
 def _resumo_da_vaga(contexto: Contexto, mascara: Mascara, vaga: VagaLida) -> dict:
     regras = contexto.config.vagas
     limites = contexto.config.limites
-    pre_nota = vaga.estado in regras.estados_com_pre_nota
+    pre_nota = vaga.estado in regras.estados_com_pre_nota or not vaga.pontuada
     pais = vaga.pais if vaga.pais and regras.padrao_pais.search(vaga.pais) else None
     return {
         "vaga_id": vaga.id,

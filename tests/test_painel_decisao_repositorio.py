@@ -293,6 +293,20 @@ class ConexaoComLinhas(Conexao):
         return CursorComLinhas(conexao)
 
 
+@pytest.mark.parametrize(("resultado", "pontuada"), ((None, False), ({"alertas": []}, True)))
+def test_fila_sabe_se_a_nota_e_final_pela_auditoria(monkeypatch, resultado, pontuada):
+    linha = (7, "Vaga", None, "Ashby", 70, "aguardando_aprovacao", 1, "backend_arquitetura", "pt",
+             None, False, False, {}, resultado)
+    ligar(monkeypatch, ConexaoComLinhas({"SQL_FILA": [linha]}))
+
+    assert RepositorioBancoDecisoes().listar()[0].pontuada is pontuada
+
+
+def test_fila_e_vaga_deixam_de_fora_a_vaga_descartada():
+    for sql in (decisoes_banco.SQL_FILA, decisoes_banco.SQL_VAGA):
+        assert "v.motivo_descarte IS NULL" in sql
+
+
 def test_linhas_do_banco_viram_fila_e_vaga_com_nota_agente_e_pedidos(monkeypatch):
     conexao = ConexaoComLinhas(
         {

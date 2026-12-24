@@ -85,6 +85,10 @@ def _nota(nota: int | None) -> object:
     return _textos()["sem_nota"] if nota is None else nota
 
 
+def _sem_nota_final() -> str:
+    return carregar("painel")["textos"]["hoje"]["motivo_pre_nota"]
+
+
 def _selos_de_estado(estado: str, aprovacao_valida: bool, adiada: bool) -> list[HtmlSeguro]:
     textos = _textos()
     selos = []
@@ -123,7 +127,8 @@ def _item_da_fila(vaga: VagaNaFila) -> HtmlSeguro:
         ),
         selos=juntar(selos),
         nota=_nota(vaga.nota),
-        rotulo_nota=_textos()["rotulo_nota"],
+        classe_nota="final" if vaga.pontuada else "pre",
+        rotulo_nota=_textos()["rotulo_nota" if vaga.pontuada else "rotulo_pre_nota"],
     )
 
 
@@ -431,7 +436,9 @@ def pagina_vaga(aberta: VagaAberta, contexto: Contexto) -> HtmlSeguro:
             secao("sua-decisao", textos["sua_decisao"], bloco_de_decisao(aberta)),
         ]
     )
-    nota = textos["nota"].format(nota=_nota(vaga.nota))
+    nota = textos["nota" if vaga.pontuada else "pre_nota"].format(nota=_nota(vaga.nota))
+    sem_motivo = carregar("painel")["textos"]["hoje"]["sem_motivo"]
+    justificativa = vaga.justificativa or sem_motivo if vaga.pontuada else _sem_nota_final()
     conteudo = renderizar(
         modelo("decisao_vaga.html"),
         rota_lista=_config()["rota"],
@@ -440,7 +447,7 @@ def pagina_vaga(aberta: VagaAberta, contexto: Contexto) -> HtmlSeguro:
         meta=juntar_meta(_empresa(vaga.empresa), vaga.fonte, nota),
         link=_link_da_vaga(vaga.url),
         selos=juntar(selos),
-        justificativa=vaga.justificativa or carregar("painel")["textos"]["hoje"]["sem_motivo"],
+        justificativa=justificativa,
         ir_para_decisao=textos["ir_para_decisao"],
         secoes=secoes,
     )

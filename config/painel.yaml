@@ -339,6 +339,8 @@ textos:
     rotulo_nota: nota
     sem_nota: sem
     nota: "Nota {nota}"
+    rotulo_pre_nota: pré-nota
+    pre_nota: "Pré-nota {nota}"
     meta_versao: "v{numero}, {familia} ({idioma})"
     origem: {gerada: Gerada, refeita: Refeita, chat: Chat, agente: "Agente {agente}"}
     selo_aprovada: Aprovada
@@ -376,7 +378,7 @@ textos:
     efeito_rejeitar: "A vaga sai da fila e não dá para desfazer por esta tela."
     refazer: Pedir nova versão
     motivo_refazer: O que mudar
-    efeito_refazer: "O pedido fica registrado e nada é gerado agora. A versão nova aparece aqui quando o currículo for gerado de novo. Restam {restantes} de {maximo} pedidos."
+    efeito_refazer: "O pedido fica registrado e nada é gerado agora. A versão nova aparece aqui depois que você rodar make refazer-pedidos. Restam {restantes} de {maximo} pedidos."
     sem_refacoes: "Limite de {maximo} pedidos de nova versão atingido. Aprove, rejeite ou adie a vaga."
     confirmacao_rejeitar: "Confirmo que a vaga sai da fila e não volta."
     pedido_anterior: "Já pedido para esta versão: {motivo}"

@@ -168,6 +168,8 @@ mostra o quadro vazio.
 - **Fila:** vagas `aguardando_aprovacao` e `aprovada` que já têm versão, da maior nota para a menor,
   com o nome do agente quando a última versão veio dele e os selos de alerta (como "Possível golpe")
   e "Com bloqueio".
+- **Pré-nota:** vaga sem pontuação final aparece como `pré-nota`, com a cor de apoio da tela Hoje, e
+  a tela da vaga avisa que golpe e visto não foram checados.
 - **Ordem da tela:** PDF (55vh, para o diff aparecer logo abaixo), diff contra a família, diff contra a versão anterior, regras do validador,
   tentativas, versões e, por último, a decisão. O topo tem o atalho "Ir para a decisão".
 - **O que se aprova é o que se viu:** o formulário leva a versão e o hash do PDF. Versão nova ou

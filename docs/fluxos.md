@@ -540,7 +540,7 @@ sequenceDiagram
   A->>C: bloco ou âncora, validado antes de gravar
 ```
 
-### R11. Decidir sobre o currículo de uma vaga ⏳ F5.2 (#27)
+### R11. Decidir sobre o currículo de uma vaga
 
 ```mermaid
 sequenceDiagram
@@ -549,6 +549,7 @@ sequenceDiagram
   participant P as Painel /aprovacoes
   participant D as dados/vagas
   participant DB as Postgres papel do painel
+  participant C as make refazer-pedidos
   Filipe->>P: GET /aprovacoes/ID
   P->>DB: versões, validação e decisões anteriores
   P->>D: PDF, slots e validacao.json
@@ -556,13 +557,17 @@ sequenceDiagram
   Filipe->>P: POST aprovar com CSRF, versão, hash e confirmação
   P->>P: confere versão atual, hash do arquivo e regras sem bloqueio
   P->>DB: trava a vaga, INSERT aprovacao, confere estado aprovada, INSERT auditoria
+  Note over DB: o trigger muda o estado da vaga, o painel não faz UPDATE
   Note over P,DB: rejeitar insere em rejeicao_vaga, refazer e adiar só na auditoria
   P-->>Filipe: resultado na própria tela, nada é enviado
+  Filipe->>C: roda quando houver pedido de nova versão
+  C->>DB: com o papel app, grava a versão e refacao_atendida ou refacao_recusada
 ```
 
 Aprovação vencida (vaga `aprovada` sem aprovação válida) tem duas saídas: aprovar de novo ou
-rejeitar. Refazer e adiar não são oferecidos. Na rejeição o banco precisa levar a vaga de
-`aprovada` a `rejeitada_pelo_filipe`, passando por `aguardando_aprovacao` ou por uma transição nova.
+rejeitar. Refazer e adiar não são oferecidos. A rejeição leva a vaga direto de `aprovada` a
+`rejeitada_pelo_filipe`. O que o banco confere em cada ação está em `docs/banco.md` (Decisão por
+vaga).
 
 Toda decisão trava a vaga e reconfere dentro da trava o estado, a aprovação válida, a versão e, no
 pedido de nova versão, o limite de `laco.refacoes_max`.

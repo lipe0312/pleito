@@ -56,7 +56,7 @@ LEFT JOIN LATERAL (
     ORDER BY au.id DESC
     LIMIT 1
 ) p ON true
-WHERE v.estado::text = ANY(%s)
+WHERE v.estado::text = ANY(%s) AND v.motivo_descarte IS NULL
 ORDER BY v.nota DESC NULLS LAST, v.id DESC
 LIMIT %s
 """
@@ -72,7 +72,7 @@ LEFT JOIN LATERAL (
     ORDER BY au.id DESC
     LIMIT 1
 ) a ON true
-WHERE v.id = %s
+WHERE v.id = %s AND v.motivo_descarte IS NULL
 """
 SQL_VERSOES = """
 SELECT vc.id, vc.numero, vc.familia::text, vc.idioma::text, vc.origem::text, vc.agente,
@@ -159,6 +159,7 @@ def _na_fila(linha: tuple) -> VagaNaFila:
         *resto,
         alertas=_resultado(resultado)[1],
         validacao=validacao if isinstance(validacao, dict) else {},
+        pontuada=resultado is not None,
     )
 
 
@@ -231,6 +232,7 @@ class RepositorioBancoDecisoes:
             versoes=versoes,
             aprovacao_expira_em=expira_em,
             pedidos=tuple(p for p in pedidos if p is not None),
+            pontuada=resultado is not None,
         )
 
     def aprovar(

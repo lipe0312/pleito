@@ -215,9 +215,13 @@ Legenda: [x] concluído e verificado, [ ] pendente.
   vaga e versão não é entregue duas vezes; pedido só para vaga entregue na rodada e só o painel
   confirma, sem mudar estado de vaga; versão do agente recusada em vaga já aprovada; famílias do
   banco iguais às de `config/padroes_curriculo.yaml`; servidor MCP no F5.6 e tela no F5.9
-- [ ] F5.2, aprovação por vaga no painel (`/aprovacoes`, `src/painel/decisoes.py`): PDF, diff contra
+- [x] F5.2, aprovação por vaga no painel (`/aprovacoes`, `src/painel/decisoes.py`): PDF, diff contra
   a família e a versão anterior, aprovar preso à versão e ao hash vistos, rejeitar e refazer com
-  motivo, adiar; falta o SQL (`rejeicao_vaga` e os triggers de estado)
+  motivo, adiar; o banco muda o estado por trigger (migration `0009_decisao_por_vaga.sql`, policy
+  `0011_decisao_por_vaga.sql`, que também trazem o SQL do F6.3 e a pendência do limite do agente);
+  pedidos de nova versão atendidos por `make refazer-pedidos`. Requisito aberto para F5.3 e F5.7:
+  `validacao` de versão do chat ou do agente só pode vir do validador do pleito, porque hoje quem
+  grava a linha declara o valor
 - [x] FM.2, `make backup` grava o dump do banco em `dados/backup/`, cifrado com openssl e chave no
   Keychain (`make backup-chave`), com HMAC conferido antes de decifrar; `make backup-restaurar`
   prova a volta num banco descartável; retenção em `config/limites.yaml`; rotina diária depois do
